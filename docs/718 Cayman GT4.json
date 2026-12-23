@@ -1,0 +1,5370 @@
+{
+  "preset_uuid": "3463722618304073728",
+  "product_id": "34209792",
+  "preset_name": "718 Cayman GT4",
+  "config": {
+    "gameName_list": [
+      "ac",
+      "acc",
+      "accRally",
+      "fh5",
+      "lmu",
+      "rf2",
+      "Rennsport",
+      "wrc10",
+      "wrc8"
+    ],
+    "brightness": 100
+  },
+  "led_buttons": {
+    "1": {
+      "button": {
+        "code": 7
+      },
+      "led": {
+        "items": [
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "STATIC EFFECT",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "STATIC_EFFECT"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "ABS_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "ABS_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "TC_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "TC_ACTIVE"
+          },
+          {
+            "index": 1,
+            "enabled": true,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "PIT_LIMITER",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "PIT_LIMITER"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "DRS_ON",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "DRS_ON"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "FLAG",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "FLAG"
+          }
+        ],
+        "color": "#000000"
+      }
+    },
+    "2": {
+      "button": {
+        "code": 8
+      },
+      "led": {
+        "items": [
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "STATIC EFFECT",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "breath": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "STATIC_EFFECT"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "ABS_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "ABS_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "TC_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "breath": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "TC_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "PIT_LIMITER",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "breath": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "PIT_LIMITER"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "DRS_ON",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "DRS_ON"
+          },
+          {
+            "index": 1,
+            "enabled": true,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "FLAG",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#eeeeee"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "FLAG"
+          }
+        ],
+        "color": "#000000"
+      }
+    },
+    "3": {
+      "button": {
+        "code": 6
+      },
+      "led": {
+        "items": [
+          {
+            "index": 1,
+            "enabled": true,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "STATIC EFFECT",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "STATIC_EFFECT"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "ABS_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "ABS_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "TC_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "TC_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "PIT_LIMITER",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "flow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "PIT_LIMITER"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "DRS_ON",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "DRS_ON"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "FLAG",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "FLAG"
+          }
+        ],
+        "color": "#000000"
+      }
+    },
+    "4": {
+      "button": {
+        "code": 5
+      },
+      "led": {
+        "items": [
+          {
+            "index": 1,
+            "enabled": true,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "STATIC EFFECT",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "STATIC_EFFECT"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "ABS_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "ABS_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "TC_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "TC_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "PIT_LIMITER",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "PIT_LIMITER"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "DRS_ON",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "DRS_ON"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "FLAG",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "flow": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#00ff84"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "FLAG"
+          }
+        ],
+        "color": "#000000"
+      }
+    },
+    "5": {
+      "button": {
+        "code": 3
+      },
+      "led": {
+        "items": [
+          {
+            "index": 1,
+            "enabled": true,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "STATIC EFFECT",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "flow": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "STATIC_EFFECT"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "ABS_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "ABS_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "TC_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "flow": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "TC_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "PIT_LIMITER",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "flow": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "PIT_LIMITER"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "DRS_ON",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "breath": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "DRS_ON"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "FLAG",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#ff0054"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "FLAG"
+          }
+        ],
+        "color": "#000000"
+      }
+    },
+    "6": {
+      "button": {
+        "code": 4
+      },
+      "led": {
+        "items": [
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "STATIC EFFECT",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "STATIC_EFFECT"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "ABS_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "ABS_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "TC_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "TC_ACTIVE"
+          },
+          {
+            "index": 1,
+            "enabled": true,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "PIT_LIMITER",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "PIT_LIMITER"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "DRS_ON",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "DRS_ON"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "FLAG",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "FLAG"
+          }
+        ],
+        "color": "#000000"
+      }
+    },
+    "7": {
+      "button": {
+        "code": 2
+      },
+      "led": {
+        "items": [
+          {
+            "index": 1,
+            "enabled": true,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "STATIC EFFECT",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "STATIC_EFFECT"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "ABS_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "ABS_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "TC_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "breath": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "TC_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "PIT_LIMITER",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "flow": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "PIT_LIMITER"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "DRS_ON",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "DRS_ON"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "FLAG",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#fffd51"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "FLAG"
+          }
+        ],
+        "color": "#000000"
+      }
+    },
+    "8": {
+      "button": {
+        "code": 1
+      },
+      "led": {
+        "items": [
+          {
+            "index": 1,
+            "enabled": true,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "STATIC EFFECT",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "STATIC_EFFECT"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "ABS_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "flow": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "ABS_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "TC_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "TC_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "PIT_LIMITER",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "flow": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "PIT_LIMITER"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "DRS_ON",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "DRS_ON"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "FLAG",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "flow": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#00fffc"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "FLAG"
+          }
+        ],
+        "color": "#000000"
+      }
+    }
+  },
+  "hit7s": {
+    "1": {
+      "button_left": {
+        "code": 17
+      },
+      "button_right": {
+        "code": 23
+      },
+      "button_up": {
+        "code": 22
+      },
+      "button_down": {
+        "code": 20
+      },
+      "button_press": {
+        "code": 18
+      },
+      "button_cw": {
+        "code": 31
+      },
+      "button_ccw": {
+        "code": 32
+      }
+    },
+    "2": {
+      "button_left": {
+        "code": 25
+      },
+      "button_right": {
+        "code": 30
+      },
+      "button_up": {
+        "code": 29
+      },
+      "button_down": {
+        "code": 28
+      },
+      "button_press": {
+        "code": 26
+      },
+      "button_cw": {
+        "code": 15
+      },
+      "button_ccw": {
+        "code": 16
+      }
+    }
+  },
+  "tuners": {
+    "1": {
+      "button_cw": {
+        "code": 11
+      },
+      "button_ccw": {
+        "code": 12
+      }
+    },
+    "2": {
+      "button_cw": {
+        "code": 10
+      },
+      "button_ccw": {
+        "code": 9
+      }
+    }
+  },
+  "encoders": {
+    "1": {
+      "is_abs_mode": true,
+      "light_group": {
+        "is_on": true,
+        "is_cycle": true,
+        "items": [
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "STATIC EFFECT",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "flow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "STATIC_EFFECT"
+          },
+          {
+            "index": 1,
+            "enabled": true,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "ABS_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "breath": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "ABS_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "TC_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "TC_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "PIT_LIMITER",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "flow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "PIT_LIMITER"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "DRS_ON",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "breath": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "DRS_ON"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "FLAG",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#ff6c00"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "FLAG"
+          }
+        ]
+      },
+      "tuner": {
+        "button_cw": {
+          "code": 38
+        },
+        "button_ccw": {
+          "code": 37
+        }
+      }
+    },
+    "2": {
+      "is_abs_mode": true,
+      "light_group": {
+        "is_on": true,
+        "is_cycle": true,
+        "items": [
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "STATIC EFFECT",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "STATIC_EFFECT"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "ABS_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "ABS_ACTIVE"
+          },
+          {
+            "index": 1,
+            "enabled": true,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "TC_ACTIVE",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "TC_ACTIVE"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "PIT_LIMITER",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "PIT_LIMITER"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "DRS_ON",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "DRS_ON"
+          },
+          {
+            "index": 1,
+            "telemtery_item": {
+              "flags": {
+                "flags": 1
+              }
+            },
+            "label": "FLAG",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#000000"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "brightness": 100,
+                "interval": 200,
+                "select_lights": [
+                  0
+                ]
+              },
+              "active_effect": "mono",
+              "configs": {
+                "mono": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "brightness": 100,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "follow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#0006ff"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "interval": 200,
+                  "select_lights": [
+                    0
+                  ]
+                }
+              }
+            },
+            "key": "FLAG"
+          }
+        ]
+      },
+      "tuner": {
+        "button_cw": {
+          "code": 39
+        },
+        "button_ccw": {
+          "code": 40
+        }
+      }
+    }
+  },
+  "paddle_groups": {
+    "1": {
+      "relations": [
+        {
+          "a": {
+            "y": 1
+          },
+          "b": {
+            "x": 1,
+            "y": 1
+          }
+        }
+      ],
+      "paddles": [
+        {
+          "point": {},
+          "contact2": {
+            "button_up": {
+              "code": 13
+            }
+          }
+        },
+        {
+          "point": {
+            "y": 1
+          },
+          "axis_paddle": {
+            "code": 27,
+            "value": 50,
+            "mode": "axis_mode"
+          }
+        }
+      ],
+      "selected_curve_type": 2
+    },
+    "2": {
+      "relations": [
+        {
+          "a": {
+            "y": 1
+          },
+          "b": {
+            "x": 1,
+            "y": 1
+          }
+        }
+      ],
+      "paddles": [
+        {
+          "point": {
+            "x": 1
+          },
+          "contact2": {
+            "button_up": {
+              "code": 14
+            }
+          }
+        },
+        {
+          "point": {
+            "x": 1,
+            "y": 1
+          },
+          "axis_paddle": {
+            "code": 24,
+            "value": 50,
+            "mode": "axis_mode"
+          }
+        }
+      ],
+      "selected_curve_type": 2
+    }
+  },
+  "rpm_lights": {
+    "1": {
+      "is_on": true,
+      "lights": [
+        {
+          "mode": "X",
+          "color": [
+            "#00ff84",
+            "#00ff84",
+            "#00ff84",
+            "#fffd51",
+            "#fffd51",
+            "#fffd51",
+            "#ff0054",
+            "#ff0054",
+            "#ff0054"
+          ],
+          "value": [
+            16800,
+            17200,
+            17800,
+            18200,
+            18400,
+            18600,
+            18800,
+            19200,
+            19200
+          ],
+          "unit": "%",
+          "redline": {
+            "index": 1,
+            "enabled": true,
+            "telemtery_item": {
+              "value": {
+                "alarm_on": true,
+                "threshold": 19200,
+                "max_value": 20000,
+                "unit": "%"
+              }
+            },
+            "label": "RPM Redline",
+            "light": {
+              "default_effect": {
+                "foregroud_color": [
+                  "#49AA19",
+                  "#49AA19",
+                  "#49AA19",
+                  "#49AA19",
+                  "#49AA19",
+                  "#49AA19",
+                  "#49AA19",
+                  "#49AA19",
+                  "#49AA19"
+                ],
+                "backgroud_color": "#000000",
+                "speed_level": "normal",
+                "direction": "ccw",
+                "brightness": 80,
+                "end_index": 8,
+                "interval": 2,
+                "select_lights": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4,
+                  5,
+                  6,
+                  7,
+                  8
+                ]
+              },
+              "active_effect": "breath",
+              "configs": {
+                "follow": {
+                  "foregroud_color": [
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "uslow",
+                  "direction": "ccw",
+                  "brightness": 80,
+                  "end_index": 8,
+                  "interval": 2,
+                  "select_lights": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8
+                  ]
+                },
+                "flow": {
+                  "foregroud_color": [
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "fast",
+                  "direction": "ccw",
+                  "brightness": 100,
+                  "end_index": 8,
+                  "interval": 2,
+                  "select_lights": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8
+                  ]
+                },
+                "breath": {
+                  "foregroud_color": [
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "brightness": 100,
+                  "end_index": 8,
+                  "interval": 2,
+                  "select_lights": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8
+                  ]
+                },
+                "mono": {
+                  "foregroud_color": [
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19"
+                  ],
+                  "backgroud_color": "#000000",
+                  "direction": "ccw",
+                  "brightness": 80,
+                  "end_index": 8,
+                  "interval": 2,
+                  "select_lights": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8
+                  ]
+                }
+              }
+            },
+            "key": "RPM_REDLINE"
+          },
+          "max_rpm": 20000,
+          "rpm_redlines": [
+            {
+              "index": 1,
+              "telemtery_item": {
+                "value": {
+                  "alarm_on": true,
+                  "threshold": 20000,
+                  "max_value": 20000,
+                  "unit": "%"
+                }
+              },
+              "label": "RPM Redline",
+              "light": {
+                "default_effect": {
+                  "foregroud_color": [
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "direction": "ccw",
+                  "brightness": 80,
+                  "end_index": 8,
+                  "interval": 2,
+                  "select_lights": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8
+                  ]
+                },
+                "active_effect": "breath",
+                "configs": {
+                  "follow": {
+                    "foregroud_color": [
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19"
+                    ],
+                    "backgroud_color": "#000000",
+                    "speed_level": "uslow",
+                    "direction": "ccw",
+                    "brightness": 80,
+                    "end_index": 8,
+                    "interval": 2,
+                    "select_lights": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6,
+                      7,
+                      8
+                    ]
+                  },
+                  "flow": {
+                    "foregroud_color": [
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19"
+                    ],
+                    "backgroud_color": "#000000",
+                    "speed_level": "fast",
+                    "direction": "ccw",
+                    "brightness": 100,
+                    "end_index": 8,
+                    "interval": 2,
+                    "select_lights": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6,
+                      7,
+                      8
+                    ]
+                  },
+                  "breath": {
+                    "foregroud_color": [
+                      "#00ff84",
+                      "#00ff84",
+                      "#00ff84",
+                      "#fffd51",
+                      "#fffd51",
+                      "#fffd51",
+                      "#ff0054",
+                      "#ff0054",
+                      "#ff0054"
+                    ],
+                    "backgroud_color": "#000000",
+                    "speed_level": "normal",
+                    "brightness": 100,
+                    "end_index": 8,
+                    "interval": 2,
+                    "select_lights": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6,
+                      7,
+                      8
+                    ]
+                  },
+                  "mono": {
+                    "foregroud_color": [
+                      "#00ff84",
+                      "#00ff84",
+                      "#00ff84",
+                      "#fffd51",
+                      "#fffd51",
+                      "#fffd51",
+                      "#ff0054",
+                      "#ff0054",
+                      "#ff0054"
+                    ],
+                    "backgroud_color": "#000000",
+                    "direction": "ccw",
+                    "brightness": 80,
+                    "end_index": 8,
+                    "interval": 2,
+                    "select_lights": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6,
+                      7,
+                      8
+                    ]
+                  }
+                }
+              },
+              "key": "RPM_REDLINE"
+            },
+            {
+              "index": 1,
+              "telemtery_item": {
+                "value": {
+                  "alarm_on": true,
+                  "threshold": 19800,
+                  "max_value": 20000,
+                  "unit": "%"
+                }
+              },
+              "label": "RPM Redline",
+              "light": {
+                "default_effect": {
+                  "foregroud_color": [
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "direction": "ccw",
+                  "brightness": 80,
+                  "end_index": 8,
+                  "interval": 2,
+                  "select_lights": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8
+                  ]
+                },
+                "active_effect": "breath",
+                "configs": {
+                  "mono": {
+                    "foregroud_color": [
+                      "#00ff84",
+                      "#00ff84",
+                      "#00ff84",
+                      "#fffd51",
+                      "#fffd51",
+                      "#fffd51",
+                      "#ff0054",
+                      "#ff0054",
+                      "#ff0054"
+                    ],
+                    "backgroud_color": "#000000",
+                    "direction": "ccw",
+                    "brightness": 80,
+                    "end_index": 8,
+                    "interval": 2,
+                    "select_lights": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6,
+                      7,
+                      8
+                    ]
+                  },
+                  "flow": {
+                    "foregroud_color": [
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19"
+                    ],
+                    "backgroud_color": "#000000",
+                    "speed_level": "fast",
+                    "direction": "ccw",
+                    "brightness": 100,
+                    "end_index": 8,
+                    "interval": 2,
+                    "select_lights": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6,
+                      7,
+                      8
+                    ]
+                  },
+                  "follow": {
+                    "foregroud_color": [
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19"
+                    ],
+                    "backgroud_color": "#000000",
+                    "speed_level": "uslow",
+                    "direction": "ccw",
+                    "brightness": 80,
+                    "end_index": 8,
+                    "interval": 2,
+                    "select_lights": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6,
+                      7,
+                      8
+                    ]
+                  },
+                  "breath": {
+                    "foregroud_color": [
+                      "#00ff84",
+                      "#00ff84",
+                      "#00ff84",
+                      "#fffd51",
+                      "#fffd51",
+                      "#fffd51",
+                      "#ff0054",
+                      "#ff0054",
+                      "#ff0054"
+                    ],
+                    "backgroud_color": "#000000",
+                    "speed_level": "normal",
+                    "brightness": 100,
+                    "end_index": 8,
+                    "interval": 2,
+                    "select_lights": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6,
+                      7,
+                      8
+                    ]
+                  }
+                }
+              },
+              "key": "RPM_REDLINE"
+            },
+            {
+              "index": 1,
+              "telemtery_item": {
+                "value": {
+                  "alarm_on": true,
+                  "threshold": 19200,
+                  "max_value": 20000,
+                  "unit": "%"
+                }
+              },
+              "label": "RPM Redline",
+              "light": {
+                "default_effect": {
+                  "foregroud_color": [
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19",
+                    "#49AA19"
+                  ],
+                  "backgroud_color": "#000000",
+                  "speed_level": "normal",
+                  "direction": "ccw",
+                  "brightness": 80,
+                  "end_index": 8,
+                  "interval": 2,
+                  "select_lights": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8
+                  ]
+                },
+                "active_effect": "breath",
+                "configs": {
+                  "breath": {
+                    "foregroud_color": [
+                      "#00ff84",
+                      "#00ff84",
+                      "#00ff84",
+                      "#fffd51",
+                      "#fffd51",
+                      "#fffd51",
+                      "#ff0054",
+                      "#ff0054",
+                      "#ff0054"
+                    ],
+                    "backgroud_color": "#000000",
+                    "speed_level": "normal",
+                    "brightness": 100,
+                    "end_index": 8,
+                    "interval": 2,
+                    "select_lights": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6,
+                      7,
+                      8
+                    ]
+                  },
+                  "mono": {
+                    "foregroud_color": [
+                      "#00ff84",
+                      "#00ff84",
+                      "#00ff84",
+                      "#fffd51",
+                      "#fffd51",
+                      "#fffd51",
+                      "#ff0054",
+                      "#ff0054",
+                      "#ff0054"
+                    ],
+                    "backgroud_color": "#000000",
+                    "direction": "ccw",
+                    "brightness": 80,
+                    "end_index": 8,
+                    "interval": 2,
+                    "select_lights": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6,
+                      7,
+                      8
+                    ]
+                  },
+                  "follow": {
+                    "foregroud_color": [
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19"
+                    ],
+                    "backgroud_color": "#000000",
+                    "speed_level": "uslow",
+                    "direction": "ccw",
+                    "brightness": 80,
+                    "end_index": 8,
+                    "interval": 2,
+                    "select_lights": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6,
+                      7,
+                      8
+                    ]
+                  },
+                  "flow": {
+                    "foregroud_color": [
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19",
+                      "#49AA19"
+                    ],
+                    "backgroud_color": "#000000",
+                    "speed_level": "fast",
+                    "direction": "ccw",
+                    "brightness": 100,
+                    "end_index": 8,
+                    "interval": 2,
+                    "select_lights": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6,
+                      7,
+                      8
+                    ]
+                  }
+                }
+              },
+              "key": "RPM_REDLINE"
+            }
+          ]
+        }
+      ],
+      "brightness": 100,
+      "sync_to_wheel": true
+    }
+  },
+  "screen_info": {}
+}

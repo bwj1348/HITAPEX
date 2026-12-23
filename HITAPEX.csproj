@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <AssemblyVersion>0.1.0</AssemblyVersion>
@@ -15,13 +16,34 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Resource Include="Assets\**\*" Exclude="Assets\*.ico;Assets\Presets\**\*;Assets\TelemetryConfigs\**\*" />
+    <EmbeddedResource Include="docs\遥测支持.csv" LogicalName="TelemetrySupport.csv" />
+    <Resource Include="Assets\**\*" Exclude="Assets\遥测支持_UI.csv;Assets\*.ico;Assets\Presets\**\*;Assets\TelemetryConfigs\**\*" />
+  </ItemGroup>
+
+  <!-- 嵌套的安装器子项目（installer\Installer.Core、installer\HITAPEX.Setup）
+       是独立工程，其源码不得被主程序的 SDK 默认编译 glob 卷入 -->
+  <ItemGroup>
+    <Compile Remove="installer\**\*.cs" />
+    <Page Remove="installer\**\*.xaml" />
+    <ApplicationDefinition Remove="installer\**\App.xaml" />
+    <None Remove="installer\**" />
+    <Content Remove="installer\**" />
+    <Resource Remove="installer\**" />
+    <EmbeddedResource Remove="installer\**" />
   </ItemGroup>
 
   <ItemGroup>
     <Content Include="Resources\Locales\*.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+  </ItemGroup>
+
+  <!-- 登录页协议与隐私弹窗复用安装器的协议文本（编译期内嵌，无运行时依赖） -->
+  <ItemGroup>
+    <EmbeddedResource Include="installer\LICENSE_chinesesimplified.txt" LogicalName="License.zh-CN.txt" />
+    <EmbeddedResource Include="installer\LICENSE_english.txt" LogicalName="License.en-US.txt" />
+    <EmbeddedResource Include="installer\PRIVACY_chinesesimplified.txt" LogicalName="Privacy.zh-CN.txt" />
+    <EmbeddedResource Include="installer\PRIVACY_english.txt" LogicalName="Privacy.en-US.txt" />
   </ItemGroup>
 
   <ItemGroup>

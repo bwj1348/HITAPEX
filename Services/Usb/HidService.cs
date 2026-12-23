@@ -63,6 +63,9 @@ public class HidService : IHidService
     /// <summary>停止 HID 设备发现和所有读取通道</summary>
     public void Stop()
     {
+#if DEBUG
+        StopBaseSimulationForTest();
+#endif
         var cts = Interlocked.Exchange(ref _cts, null);
         if (cts == null)
             return;
@@ -88,6 +91,78 @@ public class HidService : IHidService
         _disposed = true;
         Stop();
     }
+
+    /// <summary>临时调试用：基座 HID 模拟是否正在运行（Release 下恒为 false）</summary>
+    public bool IsBaseSimulationRunningForTest
+    {
+#if DEBUG
+        get
+        {
+            var cts = _baseSimulationCts;
+            return cts != null && !cts.IsCancellationRequested;
+        }
+#else
+        get => false;
+#endif
+    }
+
+#if DEBUG
+    private CancellationTokenSource? _baseSimulationCts;
+
+    /// <summary>
+    /// 临时调试用：以约 60Hz 注入正弦变化的基座 HID 转向数据（report_id=0x11，offset 1-2 为转向值）。
+    /// 走完整的 HidBaseData.Parse → BaseDataReceived 链路，用于无真实转向 HID 数据时验证基座页和首页显示。
+    /// </summary>
+    public void StartBaseSimulationForTest(Func<UsbDeviceInfo?> getBaseDevice)
+    {
+        if (_baseSimulationCts != null) return;
+
+        _baseSimulationCts = new CancellationTokenSource();
+        var token = _baseSimulationCts.Token;
+        _ = Task.Run(async () =>
+        {
+            var phase = 0.0;
+            var report = new byte[64];
+            while (!token.IsCancellationRequested)
+            {
+                var baseDevice = getBaseDevice();
+                if (baseDevice != null)
+                {
+                    phase += 0.02;
+                    // 0x8000 归中，正弦幅度覆盖整个 0~65535 范围
+                    var steering = (ushort)Math.Clamp(32768 + Math.Sin(phase) * 32767, 0, 65535);
+                    // 油门、刹车、离合使用相位错开的正弦波，均为 0~65535
+                    var throttle = (ushort)Math.Clamp(32768 + Math.Sin(phase) * 32767, 0, 65535);
+                    var brake = (ushort)Math.Clamp(32768 + Math.Sin(phase + 2.094395) * 32767, 0, 65535);
+                    var clutch = (ushort)Math.Clamp(32768 + Math.Sin(phase + 4.188790) * 32767, 0, 65535);
+                    Array.Clear(report, 0, report.Length);
+                    report[0] = 0x11;                        // 基座 HID report_id
+                    report[1] = (byte)(steering & 0xFF);     // 转向低字节
+                    report[2] = (byte)(steering >> 8);       // 转向高字节
+                    report[7] = (byte)(throttle & 0xFF);     // 油门低字节
+                    report[8] = (byte)(throttle >> 8);       // 油门高字节
+                    report[9] = (byte)(brake & 0xFF);        // 刹车低字节
+                    report[10] = (byte)(brake >> 8);         // 刹车高字节
+                    report[11] = (byte)(clutch & 0xFF);      // 离合低字节
+                    report[12] = (byte)(clutch >> 8);        // 离合高字节
+                    ProcessData(baseDevice, DeviceType.Base, report);
+                }
+
+                try { await Task.Delay(16, token); }
+                catch (OperationCanceledException) { break; }
+            }
+        }, token);
+    }
+
+    /// <summary>临时调试用：停止基座 HID 模拟</summary>
+    public void StopBaseSimulationForTest()
+    {
+        var cts = Interlocked.Exchange(ref _baseSimulationCts, null);
+        if (cts == null) return;
+        cts.Cancel();
+        cts.Dispose();
+    }
+#endif
 
     /// <summary>
     /// 设备轮询循环 —— 每 2 秒扫描一次 HID 设备列表，自动连接新设备并检测断开的设备。

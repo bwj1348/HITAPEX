@@ -752,4 +752,38 @@ public partial class RpmSettingsPopup : UserControl
 
     /// <summary>获取遥测模式是否启用</summary>
     public bool GetRpmTelemetryEnabled() => RpmTelemetryToggle?.IsChecked == true;
+
+    /// <summary>
+    /// 下拉框收起态底板：按实际宽高重建单一斜切几何，避免多块拼接在缩放时产生接缝。
+    /// </summary>
+    private void ComboBoxBackgroundPath_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is not Path path)
+            return;
+
+        var width = path.ActualWidth;
+        var height = path.ActualHeight;
+        if (width <= 12 || height <= 12)
+            return;
+
+        path.Data = Geometry.Parse(FormattableString.Invariant(
+            $"M6 0H{width:F2}V{height - 6:F2}L{width - 6:F2} {height:F2}H0V6Z"));
+    }
+
+    /// <summary>
+    /// 下拉框展开层底板：按实际宽高重建单一斜切几何，右侧斜角与主体连成整体。
+    /// </summary>
+    private void ComboBoxPopupBackgroundPath_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is not Path path)
+            return;
+
+        var width = path.ActualWidth;
+        var height = path.ActualHeight;
+        if (width <= 12 || height <= 12)
+            return;
+
+        path.Data = Geometry.Parse(FormattableString.Invariant(
+            $"M0 11H{width - 6:F2}L{width:F2} 5V{height - 6:F2}L{width - 6:F2} {height:F2}H0V11Z"));
+    }
 }

@@ -1,0 +1,122 @@
+<Window x:Class="HITAPEX.Setup.Views.CustomizePanelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:lex="clr-namespace:HITAPEX.Setup.Helpers"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        d:DesignWidth="664" d:DesignHeight="172"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        ResizeMode="NoResize"
+        FontFamily="{lex:Font}"
+        KeyDown="Window_KeyDown"
+        Title="HITAPEX Customize">
+
+    <Window.Resources>
+        <!-- 路径输入框：无边框、透明，嵌入切角形状内 -->
+        <Style x:Key="PathBoxStyle" TargetType="TextBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="#EEEEEE"/>
+            <Setter Property="CaretBrush" Value="#EEEEEE"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontFamily" Value="{StaticResource OrbitronFont}"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <ScrollViewer x:Name="PART_ContentHost" Background="Transparent" VerticalAlignment="Center"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 选择路径图标按钮：透明背景，无悬停效果 -->
+        <Style x:Key="IconButtonStyle" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="RootBorder" Background="#1B1B1B" ClipToBounds="True">
+        <StackPanel x:Name="CustomizePanel" Margin="20">
+            <!-- 第一行：安装位置 -->
+            <TextBlock Text="{lex:Loc Setup.Path.Title}" FontSize="18" Foreground="#EEEEEE" Margin="0,0,0,9"/>
+
+            <!-- 第二行：路径显示（634×48 切角形状，左侧路径，右侧选择图标） -->
+            <Grid Width="624" Height="38" HorizontalAlignment="Left">
+                <Path Data="M629 5H11L5 11V43H6.8H623L629 37V5Z" Fill="#33EEEEEE" Stretch="Fill">
+                    <Path.Effect>
+                        <DropShadowEffect BlurRadius="5" ShadowDepth="0" Color="#000000" Opacity="0.25"/>
+                    </Path.Effect>
+                </Path>
+
+                <Grid Margin="15,0,15,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBox x:Name="CustomPathBox" Style="{StaticResource PathBoxStyle}"
+                             VerticalAlignment="Center" Margin="0,0,10,0"
+                             Text="{Binding TargetDir, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+
+                    <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}"
+                            VerticalAlignment="Center" Click="CustomBrowse_Click">
+                        <Canvas Width="20" Height="19">
+                            <Path Data="M1.32446 16.7556L0.75502 7.4654C0.743179 7.37181 0.752342 7.27688 0.781899 7.18694C0.811455 7.097 0.860727 7.01411 0.926432 6.94379C0.992137 6.87347 1.07277 6.81734 1.16295 6.77913C1.25314 6.74092 1.35081 6.7215 1.44946 6.72219H7.85224C8.0079 6.72311 8.15892 6.773 8.28194 6.86416C8.40495 6.95532 8.49311 7.08267 8.53279 7.22651L9.08835 9.37651H18.1161C18.2122 9.37622 18.3073 9.39498 18.3954 9.43159C18.4834 9.46821 18.5626 9.52189 18.6279 9.58925C18.6932 9.65661 18.7431 9.73617 18.7745 9.82291C18.806 9.90965 18.8182 10.0017 18.8106 10.0932L18.2689 16.729C18.2409 17.0623 18.0823 17.3732 17.8248 17.5995C17.5673 17.8259 17.2299 17.9511 16.88 17.95H2.71335C2.36784 17.9517 2.03409 17.8302 1.77727 17.6093C1.52046 17.3885 1.35901 17.0841 1.32446 16.7556Z"
+                                  Stroke="#EEEEEE" StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                            <Path Data="M4.92188 4.06791V1.41358C4.92188 1.23759 4.99504 1.0688 5.12527 0.944359C5.25551 0.819913 5.43214 0.75 5.61632 0.75H17.4219C17.606 0.75 17.7827 0.819913 17.9129 0.944359C18.0431 1.0688 18.1163 1.23759 18.1163 1.41358V6.72224"
+                                  Stroke="#EEEEEE" StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                            <Path Data="M10.4766 4.06787H14.6432"
+                                  Stroke="#EEEEEE" StrokeThickness="1.5"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                        </Canvas>
+                    </Button>
+                </Grid>
+            </Grid>
+
+            <!-- 第三行：所需空间 / 可用空间（路径非法时显示错误信息） -->
+            <Grid Margin="0,9,0,0">
+                <TextBlock x:Name="CustomSpaceInfo" FontSize="16" Foreground="#EEEEEE" FontFamily="{StaticResource OrbitronFont}"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="CustomPathError" FontSize="16" Foreground="#C60E0E" FontFamily="{StaticResource OrbitronFont}"
+                           VerticalAlignment="Center" Visibility="Collapsed" TextTrimming="CharacterEllipsis"/>
+            </Grid>
+
+            <!-- 第四行：桌面快捷方式 / 开机自启动 / 添加到任务栏（左靠左、右靠右、中间等距） -->
+            <Grid Margin="0,9,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <CheckBox Style="{StaticResource CheckBoxStyle}" Margin="0" FontSize="18" HorizontalAlignment="Left"
+                          Content="{lex:Loc Setup.Features.Desktop}"
+                          IsChecked="{Binding DesktopShortcut, Mode=TwoWay}"/>
+                <CheckBox Grid.Column="1" Style="{StaticResource CheckBoxStyle}" Margin="0" FontSize="18" HorizontalAlignment="Center"
+                          Content="{lex:Loc Setup.Features.AutoStart}"
+                          IsChecked="{Binding AutoStart, Mode=TwoWay}"/>
+                <CheckBox Grid.Column="2" Style="{StaticResource CheckBoxStyle}" Margin="0" FontSize="18" HorizontalAlignment="Right"
+                          Content="{lex:Loc Setup.Taskbar}"
+                          IsChecked="{Binding TaskbarShortcut, Mode=TwoWay}"/>
+            </Grid>
+        </StackPanel>
+    </Border>
+</Window>

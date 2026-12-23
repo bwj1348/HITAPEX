@@ -1,4 +1,5 @@
 using HITAPEX.Models;
+using HITAPEX.Models.Usb;
 using HITAPEX.Services.Data.Api;
 using HITAPEX.Services.Data.Cache;
 
@@ -19,16 +20,12 @@ public class GameDataService : IDisposable
     private readonly ApiClient _apiClient;
     private readonly SteamInstallService _steamInstall;
 
-    /// <summary>Strapi API 基础 URL</summary>
-    private const string BaseUrl = "http://192.168.1.214:1337/api";
-    /// <summary>Strapi 媒体资源基础 URL</summary>
-    private const string MediaBaseUrl = "http://192.168.1.214:1337";
-    /// <summary>Strapi API Token（Bearer 认证）</summary>
-    private const string ApiToken = "b04e4b2ffa76e8ca6fc718886f85ba14bc4f06fc2dc706c34f3b3d2a1ffa7e41d178fbb7d232c2a27249f0de3b4f005558a00dba5a7ecda453fb280f7019578f3790b1c872b7160efb6fdf985524c74aa217a56f31f81ad18cec31ceee82c3fee19cf51300229104d3842e300ab899646e229b5a9c3b6852effc7e80e2d4421d";
-
     // 内存中的用户数据字典（与磁盘持久化同步）
     private Dictionary<int, UserGameData> _userData = [];
     private List<GameItem>? _cachedGames;
+
+    // UI 线程与进程监听线程共享用户数据，所有读写统一加锁
+    private readonly object _userDataLock = new();
 
     /// <summary>游戏数据加载状态变更时触发（Loading / Loaded / Error）</summary>
     public event Action<GameDataState>? StateChanged;
@@ -36,8 +33,8 @@ public class GameDataService : IDisposable
     /// <summary>初始化游戏数据服务</summary>
     public GameDataService()
     {
-        _apiClient = new ApiClient(BaseUrl, ApiToken);
-        _bannerApi = new BannerApiService(_apiClient, MediaBaseUrl);
+        _apiClient = new ApiClient(ApiEnvironment.ApiBaseUrl, ApiEnvironment.ApiToken);
+        _bannerApi = new BannerApiService(_apiClient, ApiEnvironment.MediaBaseUrl);
         _steamInstall = new SteamInstallService();
     }
 
@@ -59,12 +56,16 @@ public class GameDataService : IDisposable
         try
         {
             var games = GameListConfig.GetGames();
-            _userData = LocalGameCacheService.Load();
-            ApplyUserData(games, _userData);
-            _cachedGames = games;
+
+            lock (_userDataLock)
+            {
+                _userData = LocalGameCacheService.Load();
+                ApplyUserData(games, _userData);
+                _cachedGames = games;
+            }
 
             NotifyState(GameDataState.Loaded);
-            return Task.FromResult(_cachedGames);
+            return Task.FromResult(games);
         }
         catch (Exception)
         {
@@ -85,6 +86,7 @@ public class GameDataService : IDisposable
                 game.IsPinned = data.IsPinned;
                 game.LaunchPath = data.LaunchPath;
                 game.LaunchMode = data.LaunchMode;
+                game.AutoApplyPreset = data.AutoApplyPreset;
                 // 有自定义启动路径 → 用户手动配置过 → 视为已安装
                 if (!string.IsNullOrWhiteSpace(data.LaunchPath))
                     game.IsInstalled = true;
@@ -102,16 +104,77 @@ public class GameDataService : IDisposable
     /// </summary>
     public void SaveUserData(GameItem game)
     {
-        if (!_userData.TryGetValue(game.Id, out var existing))
-            existing = new UserGameData();
+        lock (_userDataLock)
+        {
+            if (!_userData.TryGetValue(game.Id, out var existing))
+                existing = new UserGameData();
 
-        existing.IsPinned = game.IsPinned;
-        existing.LaunchPath = game.LaunchPath;
-        existing.LaunchMode = game.LaunchMode;
-        existing.LastLaunchTime = game.LastLaunchTime;
+            existing.IsPinned = game.IsPinned;
+            existing.LaunchPath = game.LaunchPath;
+            existing.LaunchMode = game.LaunchMode;
+            existing.LastLaunchTime = game.LastLaunchTime;
+            existing.AutoApplyPreset = game.AutoApplyPreset;
 
-        _userData[game.Id] = existing;
-        LocalGameCacheService.Save(_userData);
+            _userData[game.Id] = existing;
+            LocalGameCacheService.Save(_userData);
+        }
+    }
+
+    /// <summary>获取指定游戏的四类预设选择快照；未加载用户数据时先完成加载。</summary>
+    public IReadOnlyDictionary<DeviceType, PresetSelectionEntry> GetPresetSelections(int gameId)
+    {
+        if (_cachedGames == null)
+            GetCachedGames();
+
+        lock (_userDataLock)
+        {
+            var result = new Dictionary<DeviceType, PresetSelectionEntry>();
+            if (!_userData.TryGetValue(gameId, out var data) || data.PresetSelections == null)
+                return result;
+
+            foreach (var (key, entry) in data.PresetSelections)
+            {
+                if (entry != null && Enum.TryParse<DeviceType>(key, true, out var type))
+                    result[type] = entry;
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>更新指定游戏某一类设备的预设选择；null 表示清除。</summary>
+    public void SetPresetSelection(int gameId, DeviceType deviceType, PresetSelectionEntry? selection)
+    {
+        if (_cachedGames == null)
+            GetCachedGames();
+
+        lock (_userDataLock)
+        {
+            if (!_userData.TryGetValue(gameId, out var data))
+                _userData[gameId] = data = new UserGameData();
+
+            data.PresetSelections ??= new Dictionary<string, PresetSelectionEntry>();
+            var key = deviceType.ToString();
+
+            if (selection == null)
+                data.PresetSelections.Remove(key);
+            else
+                data.PresetSelections[key] = selection;
+
+            LocalGameCacheService.Save(_userData);
+        }
+    }
+
+    /// <summary>读取指定游戏当前的自动应用开关状态。</summary>
+    public bool GetAutoApplyPreset(int gameId)
+    {
+        if (_cachedGames == null)
+            GetCachedGames();
+
+        lock (_userDataLock)
+        {
+            return _userData.TryGetValue(gameId, out var data) && data.AutoApplyPreset;
+        }
     }
 
     /// <summary>
@@ -119,15 +182,18 @@ public class GameDataService : IDisposable
     /// </summary>
     public List<GameItem>? GetCachedGames()
     {
-        if (_cachedGames != null)
-            return _cachedGames;
+        lock (_userDataLock)
+        {
+            if (_cachedGames != null)
+                return _cachedGames;
 
-        // 冷启动兜底：加载硬编码数据 + 磁盘用户数据
-        _userData = LocalGameCacheService.Load();
-        var games = GameListConfig.GetGames();
-        ApplyUserData(games, _userData);
-        _cachedGames = games;
-        return games;
+            // 冷启动兜底：加载硬编码数据 + 磁盘用户数据
+            _userData = LocalGameCacheService.Load();
+            var games = GameListConfig.GetGames();
+            ApplyUserData(games, _userData);
+            _cachedGames = games;
+            return games;
+        }
     }
 
     /// <summary>使内存缓存失效，下次调用 GetGamesAsync 将重新加载。</summary>

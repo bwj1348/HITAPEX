@@ -2185,6 +2185,9 @@ public class PresetItem
     /// <summary>设备类型（基座/踏板/面盘/排挡等）</summary>
     public Models.Usb.DeviceType DeviceType { get; set; } = Models.Usb.DeviceType.Pedal;
 
+    /// <summary>设备名称（设备型号，如 "A1基座"；旧数据或未知设备为空）</summary>
+    public string DeviceName { get; set; } = string.Empty;
+
     /// <summary>基座预设参数快照</summary>
     public Models.Usb.BasePresetSnapshot? BaseParameters { get; set; }
 
@@ -2226,6 +2229,7 @@ public static class PresetCloudSyncHelper
         Name = preset.Name,
         Games = preset.Games,
         DeviceType = (int)preset.DeviceType,
+        DeviceName = preset.DeviceName,
         PedalParameters = preset.PedalParameters,
         WheelParameters = preset.WheelParameters,
         BaseParameters = preset.BaseParameters
@@ -2243,6 +2247,7 @@ public static class PresetCloudSyncHelper
             Name = data.Name,
             Games = data.Games ?? new List<string>(),
             DeviceType = (Models.Usb.DeviceType)data.DeviceType,
+            DeviceName = data.DeviceName ?? "",
             PedalParameters = data.PedalParameters,
             WheelParameters = data.WheelParameters,
             BaseParameters = data.BaseParameters,
@@ -2267,6 +2272,7 @@ public static class PresetCloudSyncHelper
             Name = data.Name,
             Games = data.Games ?? new List<string>(),
             DeviceType = (Models.Usb.DeviceType)data.DeviceType,
+            DeviceName = data.DeviceName ?? "",
             PedalParameters = data.PedalParameters,
             WheelParameters = data.WheelParameters,
             BaseParameters = data.BaseParameters,

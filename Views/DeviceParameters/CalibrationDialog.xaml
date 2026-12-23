@@ -189,7 +189,7 @@
                                 </Viewbox>
                                 <TextBlock Text="{lex:Loc Calibration.StartCalibration}" FontSize="18"
                                            Foreground="#EEEEEE"
-                                           FontWeight="Bold" FontStyle="Italic"
+                                           FontWeight="Bold" FontStyle="Normal"
                                            VerticalAlignment="Center"/>
                             </StackPanel>
                         </Grid>

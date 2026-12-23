@@ -3,33 +3,35 @@ using System.Diagnostics;
 namespace HITAPEX.Services;
 
 /// <summary>
-/// 遥测数据服务：管理 TelemetrySDK v1.0.0 生命周期，
-/// 以 ~60Hz 的频率循环读取游戏遥测数据并通过 USB 串口广播到所有已连接设备（基座、面盘、踏板）。
-/// 数据到达性以 GetTelemetryStatus 连接状态机为准 —— 仅在 CONNECTED（数据新鲜）时下发数据包。
+/// 遥测数据服务：管理 TelemetrySDK v2.0.0 生命周期，
+/// 常规遥测约 60 Hz 广播到所有正常模式设备。iRacing 以 120 Hz 轮询 SDK，
+/// 将每个 60 Hz 源帧的六个子样本交给独立线程，以 360 Hz 下发 0x6104。
+/// 数据到达性以 GetTelemetryStatus 连接状态机为准 —— 每帧先取数，再按状态决定下发；WRC 8/9/10 允许 UnknownAge。
 /// </summary>
 public class TelemetryService : IDisposable
 {
     private readonly object _lock = new();
+    private readonly object _lifecycleLock = new();   // 串行化 Start/Stop/Dispose/Preview
 
     private Thread? _loopThread;
+    private Thread? _torqueThread;
     private CancellationTokenSource? _cts;
     private bool _isRunning;
     private int _currentGameId = -1;
+    private string? _currentLaunchPath;
     private bool _disposed;
 
-    // 360Hz 力反馈扭矩下发（仅 iRacing）：独立线程，与 60Hz 采集循环并存
-    private readonly object _telemetrySendLock = new();   // 60Hz 三包与 360Hz 扭矩包的串口发送互斥
-    private readonly object _torqueSnapshotLock = new();  // 保护 _latestSteeringTorque 快照
-    private float[]? _latestSteeringTorque;               // 最新一帧的方向盘力反馈扭矩快照
-    private Thread? _torqueThread;                        // 360Hz 独立下发线程
-    private CancellationTokenSource? _torqueCts;
+    // 遥测效果预览：无游戏运行时向设备注入合成 0x6101 数据包
+    private Thread? _previewThread;
+    private CancellationTokenSource? _previewCts;
+    private const int PreviewLoopIntervalMs = 16;   // ~60Hz，与真实遥测下发频率一致
+
+    // SDK 调用串行化，避免轮询、诊断查询和会话切换交错。
+    private readonly object _sdkLock = new();
+    private readonly object _telemetrySendLock = new();
 
     // 时间戳：自遥测启动以来的累计模拟时间（毫秒）
     private long _telemetryStartTick;
-
-    // 自适应最大转速追踪状态
-    private float _trackedMaxRpm;
-    private int _rpmZeroFrameCount;
 
     // 最近一次连接状态快照（由采集线程写入，UI 线程读取）
     private TelemetryAPI.TelemetryStatus _lastStatus;
@@ -44,62 +46,8 @@ public class TelemetryService : IDisposable
     // 目标循环间隔 ~16ms (60Hz)
     private static readonly TimeSpan LoopInterval = TimeSpan.FromMilliseconds(16);
 
-    // 力反馈扭矩下发间隔（360Hz ≈ 2.78ms；单包耗时导致实际频率略低属预期，无补偿逻辑）
-    private static readonly TimeSpan TorqueLoopInterval = TimeSpan.FromMilliseconds(1000d / 360);
-
     // 进程存活检测间隔（每 300 帧 ≈ 5 秒检查一次）
     private const int ProcessCheckIntervalFrames = 300;
-
-    // 自适应最大转速 —— LFS、RBR、BeamNG 三款游戏遥测协议不提供 maxRpm 字段
-    private const float DefaultMaxRpm = 6000f;
-    private const int RpmZeroResetFrames = 300; // 连续 5 秒转速为 0 → 可能更换车辆，重置为默认值
-    private static readonly HashSet<int> GamesNeedingMaxRpmTracking = [22, 25, 284160, 3917090];
-
-    /// <summary>GameId → 进程名列表映射。用于轮询检测目标游戏进程是否仍在运行。</summary>
-    private static readonly Dictionary<int, string[]> GameProcessNames = new()
-    {
-        // Assetto Corsa 系列
-        { 244210,  ["AssettoCorsa"] },
-        { 805550,  ["acc", "AC2-Win64-Shipping"] },
-        { 3917090, ["acr"] },
-        { 3058630, ["AssettoCorsaEVO"] },
-        // F1 系列
-        { 1692250, ["F1_22"] },
-        { 2108330, ["F1_23"] },
-        { 2488620, ["F1_24"] },
-        { 3059520, ["F1_25"] },
-        // Forza 系列
-        { 2440510, ["forza_steamworks_release_final"] },
-        { 1293830, ["ForzaHorizon4"] },
-        { 1551360, ["ForzaHorizon5"] },
-        { 2483190, ["forzahorizon6"] },
-        // DiRT 系列
-        { 421020,  ["dirt4"] },
-        { 690790,  ["dirtrally2"] },
-        // rFactor / LMU 系列
-        { 365960,  ["rFactor2"] },
-        { 2399420, ["Le Mans Ultimate"] },
-        // Project CARS / AMS2 系列
-        { 378860,  ["pCARS2", "pCARS2AVX"] },
-        { 958400,  ["pCARS3", "pCARS3AVX"] },
-        { 1066890, ["AMS2", "AMS2AVX"] },
-        // WRC 系列
-        { 1004750, ["WRC8"] },
-        { 1267540, ["WRC9"] },
-        { 1462810, ["WRC10"] },
-        { 1953520, ["WRCG", "WRCGenerations"] },
-        { 1849250, ["WRC", "EAAntiCheat.GameServiceLauncher", "EAAntiCheat.GameService"] },
-        // 其他竞速
-        { 266410,  ["iRacing", "iRacingUI", "iRacing.com Simulator"] },
-        { 211500,  ["RRRE", "RRRE64", "RRREWebBrowser"] },
-        { 284160,  ["BeamNG.drive", "BeamNG.drive.x64"] },
-        // 模拟驾驶
-        { 227300,  ["eurotrucks2"] },
-        { 270880,  ["amtrucks"] },
-        // 非 Steam 游戏
-        { 22, ["RichardBurnsRally_SSE", "RSF_Launcher"] },
-        { 25, ["LFS"] },
-    };
 
     // ════════════════════════════════════════════════════════════════
     //  事件
@@ -139,15 +87,42 @@ public class TelemetryService : IDisposable
         get { lock (_lock) return _currentGameId; }
     }
 
-    /// <summary>当前 SDK 版本号</summary>
-    public int SdkVersion => TelemetryAPI.GetSDKVersion();
+    /// <summary>当前 SDK 版本号（SDK 不可用时返回 0）</summary>
+    public int SdkVersion
+    {
+        get
+        {
+            try
+            {
+                lock (_sdkLock) return TelemetryAPI.GetSDKVersion();
+            }
+            catch (Exception ex) when (IsNativeSdkException(ex))
+            {
+                Debug.WriteLine($"[Telemetry] GetSDKVersion 失败: {ex.Message}");
+                return 0;
+            }
+        }
+    }
 
-    /// <summary>当前游戏支持的字段掩码（启动后有效；未启动返回 0）</summary>
+    /// <summary>启动时的低 64 位支持快照（启动后有效；未启动或 SDK 不可用时返回 0）</summary>
     public ulong SupportedFlags
     {
         get
         {
-            lock (_lock) return _isRunning ? TelemetryAPI.GetSupportedFlags() : 0;
+            lock (_lock)
+            {
+                if (!_isRunning) return 0;
+            }
+
+            try
+            {
+                lock (_sdkLock) return TelemetryAPI.GetSupportedFlags();
+            }
+            catch (Exception ex) when (IsNativeSdkException(ex))
+            {
+                Debug.WriteLine($"[Telemetry] GetSupportedFlags 失败: {ex.Message}");
+                return 0;
+            }
         }
     }
 
@@ -172,200 +147,430 @@ public class TelemetryService : IDisposable
     /// UDP 游戏会先应用该游戏的 UDP 监听/转发设置（SetUDPSettings 须在 StartTelemetry 之前调用）。
     /// </summary>
     /// <param name="gameId">TelemetrySDK 的游戏 ID（Steam App ID 或自定义 ID）</param>
+    /// <param name="launchPath">自定义启动路径，用于进程存活判断的兜底名</param>
     /// <returns>是否成功启动</returns>
-    public bool Start(int gameId)
+    public bool Start(int gameId, string? launchPath = null)
     {
-        lock (_lock)
+        lock (_lifecycleLock)
         {
-            if (_disposed) return false;
+            lock (_lock)
+            {
+                if (_disposed) return false;
 
-            // 如果已在运行同一游戏，直接返回
-            if (_isRunning && _currentGameId == gameId)
-                return true;
+                // 如果已在运行同一游戏，直接返回
+                if (_isRunning && _currentGameId == gameId)
+                {
+                    _currentLaunchPath = launchPath ?? _currentLaunchPath;
+                    return true;
+                }
+            }
 
-            // 停止现有采集
-            StopInternal();
-        }
+            // 停止现有采集与预览（Join / 原生调用不在 _lock 内执行）
+            StopPreviewCore();
+            StopCore();
 
-        Debug.WriteLine($"[Telemetry] 正在启动遥测采集，GameId={gameId}");
+            Debug.WriteLine($"[Telemetry] 正在启动遥测采集，GameId={gameId}");
 
-        // 应用 UDP 设置（仅 UDP 游戏有效；共享内存游戏 SDK 返回 false，无害）
-        try
-        {
-            if (TelemetryUdpSettingsService.Apply(gameId))
-                Debug.WriteLine($"[Telemetry] UDP 设置已应用，GameId={gameId}");
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[Telemetry] UDP 设置应用异常: {ex.Message}");
-        }
+            bool started;
+            try
+            {
+                lock (_sdkLock)
+                {
+                    TelemetryAPI.ValidateLayout(TelemetryAPI.GetSDKVersion());
+                    if (TelemetryUdpSettingsService.GetDefaultListenPort(gameId) != 0 &&
+                        !TelemetryUdpSettingsService.Apply(gameId))
+                        throw new InvalidOperationException("UDP 配置无效，请检查转发目标的 IPv4 地址、端口和数量。");
 
-        if (!TelemetryAPI.StartTelemetry(gameId))
-        {
-            LastStartErrorCode = (TelemetryAPI.TelemetryErrorCode)TelemetryAPI.GetLastTelemetryError();
-            LastStartErrorMessage = TelemetryAPI.GetLastErrorMessage();
-            Debug.WriteLine($"[Telemetry] StartTelemetry 失败，GameId={gameId}, Err={LastStartErrorCode}({(int)LastStartErrorCode}), Msg={LastStartErrorMessage}");
-            OnStartFailed?.Invoke(gameId);
-            return false;
-        }
+                    started = TelemetryAPI.StartTelemetry(gameId);
+                    if (!started)
+                    {
+                        LastStartErrorCode = (TelemetryAPI.TelemetryErrorCode)TelemetryAPI.GetLastTelemetryError();
+                        LastStartErrorMessage = TelemetryAPI.GetLastErrorMessage();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                LastStartErrorCode = TelemetryAPI.TelemetryErrorCode.InitFailed;
+                LastStartErrorMessage = $"TelemetrySDK 启动失败: {ex.Message}";
+                Debug.WriteLine($"[Telemetry] StartTelemetry 异常，GameId={gameId}: {ex}");
+                OnStartFailed?.Invoke(gameId);
+                return false;
+            }
 
-        LastStartErrorCode = TelemetryAPI.TelemetryErrorCode.None;
-        LastStartErrorMessage = "";
+            if (!started)
+            {
+                Debug.WriteLine($"[Telemetry] StartTelemetry 失败，GameId={gameId}, Err={LastStartErrorCode}({(int)LastStartErrorCode}), Msg={LastStartErrorMessage}");
+                OnStartFailed?.Invoke(gameId);
+                return false;
+            }
 
-        lock (_lock)
-        {
-            _currentGameId = gameId;
-            _telemetryStartTick = Stopwatch.GetTimestamp();
-            _isRunning = true;
-        }
+            LastStartErrorCode = TelemetryAPI.TelemetryErrorCode.None;
+            LastStartErrorMessage = "";
 
-        // 初始化自适应最大转速追踪状态
-        if (GamesNeedingMaxRpmTracking.Contains(gameId))
-        {
-            _trackedMaxRpm = DefaultMaxRpm;
-            _rpmZeroFrameCount = 0;
-        }
+            var cts = new CancellationTokenSource();
+            var token = cts.Token;
+            var game = (TelemetryAPI.GameId)gameId;
+            var torque = game == TelemetryAPI.GameId.IRacing ? new TorqueStream(TimeProvider.System) : null;
+            var loopThread = new Thread(() => LoopProc(token, game, torque))
+            {
+                Name = "TelemetryLoop",
+                IsBackground = true
+            };
 
-        // 启动后台采集线程
-        _cts = new CancellationTokenSource();
-        _loopThread = new Thread(LoopProc)
-        {
-            Name = "TelemetryLoop",
-            IsBackground = true
-        };
-        _loopThread.Start(_cts.Token);
-
-        // iRacing 专属：启动 360Hz 力反馈扭矩独立下发线程（steeringWheelTorqueST → 0x6104）
-        if (gameId == (int)TelemetryAPI.GameId.IRacing)
-        {
-            _torqueCts = new CancellationTokenSource();
-            _torqueThread = new Thread(TorqueLoopProc)
+            var torqueThread = torque == null ? null : new Thread(() => TorqueLoopProc(token, torque))
             {
                 Name = "TelemetryTorqueLoop",
                 IsBackground = true
             };
-            _torqueThread.Start(_torqueCts.Token);
-            Debug.WriteLine("[Telemetry] iRacing 力反馈扭矩 360Hz 下发已启动");
-        }
 
-        Debug.WriteLine($"[Telemetry] 遥测采集已启动，GameId={gameId}, 支持字段=0x{TelemetryAPI.GetSupportedFlags():X16}");
-        OnStarted?.Invoke(gameId);
-        return true;
+            // 先发布状态与线程引用，再启动线程，避免 Stop/属性读取看到半初始化状态
+            lock (_lock)
+            {
+                _currentGameId = gameId;
+                _currentLaunchPath = launchPath;
+                _telemetryStartTick = Stopwatch.GetTimestamp();
+                _isRunning = true;
+                _lastStatus = default;
+                _lastReportedConnState = TelemetryAPI.TelemetryConnState.Idle;
+                _cts = cts;
+                _loopThread = loopThread;
+                _torqueThread = torqueThread;
+            }
+
+            try
+            {
+                loopThread.Start();
+                torqueThread?.Start();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Telemetry] 启动采集线程失败: {ex}");
+                StopCore();
+                LastStartErrorCode = TelemetryAPI.TelemetryErrorCode.InitFailed;
+                LastStartErrorMessage = $"启动采集线程失败: {ex.Message}";
+                OnStartFailed?.Invoke(gameId);
+                return false;
+            }
+
+            Debug.WriteLine($"[Telemetry] 遥测采集已启动，GameId={gameId}, 支持字段=0x{SupportedFlags:X16}");
+            OnStarted?.Invoke(gameId);
+            return true;
+        }
     }
 
     /// <summary>停止遥测数据采集</summary>
     public void Stop()
     {
-        lock (_lock)
+        lock (_lifecycleLock)
         {
-            if (_disposed) return;
-            StopInternal();
+            lock (_lock)
+            {
+                if (_disposed) return;
+            }
+
+            StopCore();
         }
     }
 
     /// <summary>
     /// 万能兜底重连：StopTelemetry() → StartTelemetry(gameId)，等价于重建会话。
     /// </summary>
-    public bool Reconnect(int gameId) => Start(gameId);
-
-    private void StopInternal()
+    public bool Reconnect(int gameId)
     {
-        // 取消后台线程
-        _cts?.Cancel();
-        _cts?.Dispose();
-        _cts = null;
-
-        if (_loopThread != null && _loopThread.IsAlive)
+        lock (_lifecycleLock)
         {
-            // 给线程 500ms 退出时间
-            if (!_loopThread.Join(500))
-            {
-                Debug.WriteLine("[Telemetry] 后台线程未能及时退出");
-            }
-            _loopThread = null;
-        }
-
-        // 停止 360Hz 力反馈扭矩下发线程（仅 iRacing 启动，但停止时无条件清理，幂等）
-        _torqueCts?.Cancel();
-        _torqueCts?.Dispose();
-        _torqueCts = null;
-
-        if (_torqueThread != null && _torqueThread.IsAlive)
-        {
-            if (!_torqueThread.Join(500))
-            {
-                Debug.WriteLine("[Telemetry] 扭矩下发线程未能及时退出");
-            }
-            _torqueThread = null;
-        }
-
-        lock (_torqueSnapshotLock)
-        {
-            _latestSteeringTorque = null;
-        }
-
-        if (_isRunning)
-        {
-            TelemetryAPI.StopTelemetry();
-            _isRunning = false;
-            _currentGameId = -1;
-            _lastStatus = default;
-            _lastReportedConnState = TelemetryAPI.TelemetryConnState.Idle;
-            Debug.WriteLine("[Telemetry] 遥测采集已停止");
-            OnStopped?.Invoke();
+            var path = _currentGameId == gameId ? _currentLaunchPath : null;
+            StopCore();
+            return Start(gameId, path);
         }
     }
 
     // ════════════════════════════════════════════════════════════════
-    //  后台采集循环
+    //  遥测效果预览（无游戏时向设备注入合成遥测包）
     // ════════════════════════════════════════════════════════════════
 
-    private void LoopProc(object? state)
+    /// <summary>
+    /// 启动遥测效果预览：以 ~60Hz 向已连接设备下发合成的 0x6101 数据包，
+    /// 仅置位指定遥测功能对应的标志，让面盘按键灯按 0x2107 中配置的触发颜色/闪烁速度点亮。
+    /// 真实遥测运行中或无可用设备时返回 false。
+    /// </summary>
+    /// <param name="telemetryFuncIndex">UI 遥测功能索引：0=ABS介入 ... 6=车轮打滑</param>
+    public bool StartPreview(int telemetryFuncIndex)
     {
-        var token = (CancellationToken)state!;
-        var data = TelemetryAPI.CreateNormalizedData();
-        var frameCount = 0;
+        lock (_lifecycleLock)
+        {
+            lock (_lock)
+            {
+                if (_disposed || _isRunning) return false;
+            }
+
+            if (GetTargetDevices(App.UsbManager, log: false) == null) return false;
+
+            StopPreviewCore();
+
+            var cts = new CancellationTokenSource();
+            var thread = new Thread(() => PreviewLoopProc(cts.Token, telemetryFuncIndex))
+            {
+                Name = "TelemetryPreviewLoop",
+                IsBackground = true
+            };
+
+            lock (_lock)
+            {
+                _previewCts = cts;
+                _previewThread = thread;
+            }
+
+            try
+            {
+                thread.Start();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Telemetry] 启动预览线程失败: {ex}");
+
+                lock (_lock)
+                {
+                    if (ReferenceEquals(_previewCts, cts))
+                    {
+                        _previewCts = null;
+                        _previewThread = null;
+                    }
+                }
+
+                cts.Dispose();
+                return false;
+            }
+
+            Debug.WriteLine($"[Telemetry] 遥测效果预览已启动，功能索引={telemetryFuncIndex}");
+            return true;
+        }
+    }
+
+    /// <summary>停止遥测效果预览，并下发一帧全零遥测包清除设备端按键灯预览状态</summary>
+    public void StopPreview()
+    {
+        lock (_lifecycleLock)
+        {
+            StopPreviewCore();
+        }
+    }
+
+    /// <summary>停止预览线程并清除设备端状态（调用方需持有 _lifecycleLock）</summary>
+    private void StopPreviewCore()
+    {
+        CancellationTokenSource? cts;
+        Thread? thread;
+
+        lock (_lock)
+        {
+            cts = _previewCts;
+            thread = _previewThread;
+            _previewCts = null;
+            _previewThread = null;
+        }
+
+        if (cts == null) return;
+
+        cts.Cancel();
+
+        if (thread != null && thread.IsAlive && thread != Thread.CurrentThread)
+        {
+            try
+            {
+                if (!thread.Join(500))
+                    Debug.WriteLine("[Telemetry] 预览线程未能及时退出");
+            }
+            catch (ThreadStateException)
+            {
+                // 线程已退出，忽略
+            }
+        }
+
+        cts.Dispose();
+
+        // 清除设备端预览状态（全零遥测包）
+        try
+        {
+            DispatchSinglePacket(TelemetryPacketBuilder.BuildTelemetryPreviewPacket(-1, 0));
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[Telemetry] 清除预览状态异常: {ex.Message}");
+        }
+
+        Debug.WriteLine("[Telemetry] 遥测效果预览已停止");
+    }
+
+    /// <summary>预览下发循环：保持 ~60Hz 节拍，模拟时间戳递增</summary>
+    private void PreviewLoopProc(CancellationToken token, int telemetryFuncIndex)
+    {
+        var startTick = Stopwatch.GetTimestamp();
 
         try
         {
             while (!token.IsCancellationRequested)
             {
+                var timestampMs = (uint)Stopwatch.GetElapsedTime(startTick).TotalMilliseconds;
+                var packet = TelemetryPacketBuilder.BuildTelemetryPreviewPacket(telemetryFuncIndex, timestampMs);
+                DispatchSinglePacket(packet);
+
+                if (token.WaitHandle.WaitOne(PreviewLoopIntervalMs)) break;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 预期退出路径
+        }
+        catch (ObjectDisposedException)
+        {
+            // 停止预览时 CTS 已释放
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[Telemetry] 预览循环异常: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 停止真实遥测采集（调用方需持有 _lifecycleLock）。
+    /// 只在 _lock 内摘取线程/CTS 并重置状态，Join、原生 StopTelemetry、事件通知全部在 _lock 外执行。
+    /// </summary>
+    private void StopCore()
+    {
+        CancellationTokenSource? cts;
+        Thread? loopThread;
+        Thread? torqueThread;
+        bool wasRunning;
+
+        lock (_lock)
+        {
+            cts = _cts;
+            _cts = null;
+            loopThread = _loopThread;
+            _loopThread = null;
+            torqueThread = _torqueThread;
+            _torqueThread = null;
+
+            wasRunning = _isRunning;
+            _isRunning = false;
+            _currentGameId = -1;
+            _currentLaunchPath = null;
+            _lastStatus = default;
+            _lastReportedConnState = TelemetryAPI.TelemetryConnState.Idle;
+        }
+
+        cts?.Cancel();
+        foreach (var thread in new[] { loopThread, torqueThread })
+        {
+            if (thread == null || !thread.IsAlive || thread == Thread.CurrentThread) continue;
+            try
+            {
+                if (!thread.Join(500))
+                    Debug.WriteLine($"[Telemetry] {thread.Name} 未能及时退出");
+            }
+            catch (ThreadStateException)
+            {
+                // 线程已退出，忽略
+            }
+        }
+
+        cts?.Dispose();
+
+        if (!wasRunning)
+            return;
+
+        try
+        {
+            lock (_sdkLock) TelemetryAPI.StopTelemetry();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[Telemetry] StopTelemetry 异常: {ex.Message}");
+        }
+
+        Debug.WriteLine("[Telemetry] 遥测采集已停止");
+
+        try
+        {
+            OnStopped?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[Telemetry] OnStopped 订阅者异常: {ex.Message}");
+        }
+    }
+
+    /// <summary>判断异常是否来自 TelemetrySDK 原生库加载/入口缺失。</summary>
+    private static bool IsNativeSdkException(Exception ex) =>
+        ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException;
+
+    // ════════════════════════════════════════════════════════════════
+    //  后台采集循环
+    // ════════════════════════════════════════════════════════════════
+
+    private void LoopProc(CancellationToken token, TelemetryAPI.GameId game, TorqueStream? torque)
+    {
+        var frameCount = 0;
+
+        try
+        {
+            var data = TelemetryAPI.CreateNormalizedData();
+            var rpmTracker = new TelemetryRpmTracker(game);
+            // 加倍轮询以降低与游戏帧边界错位时漏采的概率。普通三包仍维持 60 Hz。
+            using var pollTimer = torque == null ? null : new TelemetryPacer(2 * TorqueStream.FrameRate, token);
+            bool regularTick = false;
+            while (!token.IsCancellationRequested)
+            {
                 var tickStart = Stopwatch.GetTimestamp();
-                frameCount++;
 
-                // 读取连接状态：仅 CONNECTED（数据新鲜）时才取数并下发，
-                // WAITING_DATA / STALE / DISCONNECTED 时不下发（设备端保持无数据状态）。
-                // var status = new TelemetryAPI.TelemetryStatus();
-                // if (TelemetryAPI.GetTelemetryStatus(ref status))
-                // {
-                //     UpdateStatus(status);
-
-                //     if (TelemetryAPI.IsDataFresh(status))
-                //     {
-                //         if (TelemetryAPI.GetTelemetryData(ref data))
-                //         {
-                //             // 自适应最大转速追踪（LFS/RBR/BeamNG 不提供 maxRpm）
-                //             ApplyAdaptiveMaxRpm(ref data);
-                //             ProcessFrame(data);
-                //         }
-                //     }
-                // }
-                if (TelemetryAPI.GetTelemetryData(ref data))
+                // 无论是否已收到首帧，持续拉取；状态只决定本帧是否可消费。
+                var status = new TelemetryAPI.TelemetryStatus();
+                bool usable;
+                lock (_sdkLock)
                 {
-                    // 自适应最大转速追踪（LFS/RBR/BeamNG 不提供 maxRpm）
-                    ApplyAdaptiveMaxRpm(ref data);
-                    ProcessFrame(data);
+                    if (token.IsCancellationRequested) break;
+                    var hasData = TelemetryAPI.GetTelemetryData(ref data);
+                    if (!TelemetryAPI.GetTelemetryStatus(ref status)) status = default;
+                    usable = hasData && TelemetryAPI.CanUseFrame(game, status);
+                    lock (_lock)
+                    {
+                        if (token.IsCancellationRequested || _cts?.Token != token) break;
+                        _lastStatus = status;
+                    }
+                }
+
+                if (torque != null)
+                {
+                    if (usable) torque.Publish(status, data.steeringWheelTorqueST, tickStart);
+                    else torque.Invalidate();
+                }
+                ReportStatus(status);
+                regularTick = torque == null || !regularTick;
+                if (regularTick && usable && !token.IsCancellationRequested)
+                {
+                    // 自适应转速仅写入设备包副本，保留 SDK 原始支持位。
+                    var deviceData = data;
+                    rpmTracker.Apply(ref deviceData);
+                    ProcessFrame(deviceData, token);
                 }
 
                 // 每 ProcessCheckIntervalFrames 帧（~5 秒）检查一次目标游戏进程是否仍在运行
-                if (frameCount % ProcessCheckIntervalFrames == 0)
+                if (regularTick && ++frameCount % ProcessCheckIntervalFrames == 0)
                 {
                     if (!IsTargetProcessAlive())
                     {
                         Debug.WriteLine("[Telemetry] 目标游戏进程已退出，自动停止遥测");
-                        Task.Run(() => Stop());
+                        RequestStop(token);
                         break;
                     }
+                }
+
+                if (pollTimer != null)
+                {
+                    if (!pollTimer.WaitNext()) break;
+                    continue;
                 }
 
                 // 计算剩余睡眠时间，保持 ~60Hz 频率
@@ -386,70 +591,90 @@ public class TelemetryService : IDisposable
         {
             // 预期退出路径
         }
+        catch (ObjectDisposedException)
+        {
+            // Stop 过程中 CTS/Token 已释放
+        }
         catch (Exception ex)
         {
             Debug.WriteLine($"[Telemetry] 采集循环异常: {ex}");
+            // 线程异常退出时主动清理，避免 _isRunning 永久为 true
+            RequestStop(token);
+        }
+        finally
+        {
+            torque?.Invalidate();
         }
     }
 
-    /// <summary>
-    /// 360Hz 力反馈扭矩下发循环（仅 iRacing 启动时创建）。
-    /// 每帧轮流发送 steeringWheelTorqueST 数组中的一个值（0x6104 包，下标 0→5 循环），
-    /// 每个值实际刷新率 60Hz、合计 360 包/秒/设备。
-    /// </summary>
-    private void TorqueLoopProc(object? state)
+    private void TorqueLoopProc(CancellationToken token, TorqueStream torque)
     {
-        var token = (CancellationToken)state!;
-        var index = 0;
-
         try
         {
-            while (!token.IsCancellationRequested)
+            using var timer = new TelemetryPacer(TorqueStream.SampleRate, token);
+            while (timer.WaitNext() && !token.IsCancellationRequested)
             {
-                float[]? torque;
-                lock (_torqueSnapshotLock)
+                if (!torque.TryTakeNext(out var frame, out var index)) continue;
+                lock (_telemetrySendLock)
                 {
-                    torque = _latestSteeringTorque;
-                }
+                    var manager = App.UsbManager;
+                    var devices = GetTargetDevices(manager, log: false);
+                    if (manager == null || devices == null) continue;
 
-                // 快照为 null（尚未取到数据帧或已停止）时跳过，不阻碍节拍
-                if (torque != null)
-                {
-                    var torqueValue = torque[index % torque.Length];
-                    var timestampMs = (uint)Stopwatch.GetElapsedTime(_telemetryStartTick).TotalMilliseconds;
-                    var packet = TelemetryPacketBuilder.BuildVehicleInfo4Packet(torqueValue, timestampMs);
-                    SendTorquePacket(packet);
+                    foreach (var device in devices)
+                    {
+                        // 等待发包锁或上一台设备写入期间，样本可能已过期或会话已取消。
+                        if (token.IsCancellationRequested || !frame.TryRead(index, out var value)) break;
+                        var timestampMs = (uint)Stopwatch.GetElapsedTime(_telemetryStartTick).TotalMilliseconds;
+                        var packet = TelemetryPacketBuilder.BuildVehicleInfo4Packet(value, timestampMs);
+                        if (!manager.SendToDevice(device.DeviceKey, packet))
+                            Debug.WriteLine($"[Telemetry] 扭矩下发失败 → {device.DeviceKey}");
+                    }
                 }
-
-                index++;
-                token.WaitHandle.WaitOne(TorqueLoopInterval);
             }
         }
-        catch (OperationCanceledException)
-        {
-            // 预期退出路径
-        }
+        catch (ObjectDisposedException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[Telemetry] 力反馈扭矩循环异常: {ex}");
+            Debug.WriteLine($"[Telemetry] 扭矩循环异常: {ex}");
+            RequestStop(token);
         }
     }
 
-    /// <summary>更新最新状态快照，连接状态变化时触发 OnStatusChanged（轻量，供 UI 状态灯使用）</summary>
-    private void UpdateStatus(TelemetryAPI.TelemetryStatus status)
+    private void RequestStop(CancellationToken session)
+    {
+        _ = Task.Run(() =>
+        {
+            lock (_lifecycleLock)
+            {
+                // 旧线程退出时，新会话可能已经接管 SDK。
+                if (_cts?.Token == session) StopCore();
+            }
+        });
+    }
+
+    private void ReportStatus(TelemetryAPI.TelemetryStatus status)
     {
         var connState = (TelemetryAPI.TelemetryConnState)status.connState;
+        bool changed;
 
         lock (_lock)
         {
-            _lastStatus = status;
+            changed = connState != _lastReportedConnState;
+            if (changed)
+                _lastReportedConnState = connState;
         }
 
         // connState 变化（含回 Idle）才通知，避免 60Hz 刷屏
-        if (connState != _lastReportedConnState)
+        if (!changed) return;
+
+        try
         {
-            _lastReportedConnState = connState;
             OnStatusChanged?.Invoke(status);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[Telemetry] OnStatusChanged 订阅者异常: {ex.Message}");
         }
     }
 
@@ -459,19 +684,25 @@ public class TelemetryService : IDisposable
     private bool IsTargetProcessAlive()
     {
         int gameId;
-        lock (_lock) { gameId = _currentGameId; }
+        string? launchPath;
+        lock (_lock)
+        {
+            gameId = _currentGameId;
+            launchPath = _currentLaunchPath;
+        }
 
         if (gameId < 0) return false;
 
-        return IsGameProcessRunning(gameId);
+        return IsGameProcessRunning(gameId, launchPath);
     }
 
     /// <summary>
     /// 指定游戏是否有进程在运行；进程名未知时保守返回 true（避免误停止/误停重试）。
     /// </summary>
-    public bool IsGameProcessRunning(int gameId)
+    public bool IsGameProcessRunning(int gameId, string? launchPath = null)
     {
-        if (!GameProcessNames.TryGetValue(gameId, out var processNames) || processNames.Length == 0)
+        var processNames = GameProcessRegistry.GetProcessNames(gameId, launchPath);
+        if (processNames.Length == 0)
         {
             // 进程名未知，保守返回 true 避免误停止
             Debug.WriteLine($"[Telemetry] 未找到 GameId={gameId} 的进程名映射，跳过进程检测");
@@ -498,21 +729,10 @@ public class TelemetryService : IDisposable
         return false;
     }
 
-    private void ProcessFrame(TelemetryAPI.NormalizedData data)
+    private void ProcessFrame(TelemetryAPI.NormalizedData data, CancellationToken token)
     {
         try
         {
-            // 更新力反馈扭矩快照（供 360Hz 独立线程读取）
-            if (data.steeringWheelTorqueST != null)
-            {
-                lock (_torqueSnapshotLock)
-                {
-                    _latestSteeringTorque ??= new float[6];
-                    Array.Copy(data.steeringWheelTorqueST, _latestSteeringTorque,
-                        Math.Min(_latestSteeringTorque.Length, data.steeringWheelTorqueST.Length));
-                }
-            }
-
             // 计算模拟时间戳（自启动以来的毫秒数）
             var timestampMs = (uint)Stopwatch.GetElapsedTime(_telemetryStartTick).TotalMilliseconds;
 
@@ -522,46 +742,12 @@ public class TelemetryService : IDisposable
             OnPacketsBuilt?.Invoke(packets);
 
             // 下发到基座设备
-            DispatchPackets(packets);
+            DispatchPackets(packets, token);
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"[Telemetry] 帧处理异常: {ex.Message}");
         }
-    }
-
-    /// <summary>
-    /// 自适应最大转速追踪。
-    /// LFS、RBR、BeamNG 三款游戏遥测协议不提供 maxRpm 字段（始终为 0）。
-    /// 启动时使用默认值 6000 RPM，随后追踪 rpm 峰值作为 maxRpm；
-    /// 当 rpm 连续 5 秒为 0 时重置为默认值（可能更换了车辆）。
-    /// </summary>
-    private void ApplyAdaptiveMaxRpm(ref TelemetryAPI.NormalizedData data)
-    {
-        if (data.maxRpm > 0) return; // 游戏本身提供 maxRpm，不需要追踪
-
-        if (data.rpm > 0)
-        {
-            _rpmZeroFrameCount = 0;
-
-            if (data.rpm > _trackedMaxRpm)
-            {
-                _trackedMaxRpm = data.rpm;
-            }
-        }
-        else
-        {
-            _rpmZeroFrameCount++;
-
-            if (_rpmZeroFrameCount >= RpmZeroResetFrames)
-            {
-                // 恢复默认值，下次有转速时重新追踪
-                _trackedMaxRpm = DefaultMaxRpm;
-                _rpmZeroFrameCount = 0;
-            }
-        }
-
-        data.maxRpm = _trackedMaxRpm;
     }
 
     // ════════════════════════════════════════════════════════════════
@@ -571,20 +757,21 @@ public class TelemetryService : IDisposable
     /// <summary>
     /// 向所有已连接的设备广播遥测数据包（共 3 包：0x6101~0x6103）。
     /// 基座、面盘、踏板可能各自独立直连到电脑，不是只能通过基座中转。
-    /// 与 360Hz 力反馈扭矩包共用 _telemetrySendLock，避免串口写交错。
     /// </summary>
-    private void DispatchPackets(byte[][] packets)
+    private void DispatchPackets(byte[][] packets, CancellationToken token)
     {
         lock (_telemetrySendLock)
         {
-            var targetDevices = GetTargetDevices();
-            if (targetDevices == null) return;
+            var manager = App.UsbManager;
+            var targetDevices = GetTargetDevices(manager);
+            if (manager == null || targetDevices == null) return;
 
             foreach (var device in targetDevices)
             {
                 foreach (var packet in packets)
                 {
-                    if (!App.UsbManager.SendToDevice(device.DeviceKey, packet))
+                    if (token.IsCancellationRequested) return;
+                    if (!manager.SendToDevice(device.DeviceKey, packet))
                     {
                         Debug.WriteLine($"[Telemetry] 下发失败 → {device.DeviceKey}");
                         break; // 该设备发送失败，跳过剩余包，继续下一个设备
@@ -599,23 +786,19 @@ public class TelemetryService : IDisposable
         }
     }
 
-    /// <summary>
-    /// 单包下发力反馈扭矩（0x6104，逐设备发送）。
-    /// 不触发 OnPacketsBuilt/OnPacketsDispatched（发包计数语义保持"三包批次"不变）。
-    /// </summary>
-    private void SendTorquePacket(byte[] packet)
+    /// <summary>向所有正常模式设备下发单帧数据包（预览用，与遥测三包共用发送锁）</summary>
+    private void DispatchSinglePacket(byte[] packet)
     {
         lock (_telemetrySendLock)
         {
-            var targetDevices = GetTargetDevices(log: false); // 360Hz 高频，失败时静默避免刷日志
-            if (targetDevices == null) return;
+            var manager = App.UsbManager;
+            var targetDevices = GetTargetDevices(manager, log: false);
+            if (manager == null || targetDevices == null) return;
 
             foreach (var device in targetDevices)
             {
-                if (!App.UsbManager.SendToDevice(device.DeviceKey, packet))
-                {
-                    Debug.WriteLine($"[Telemetry] 力反馈扭矩下发失败 → {device.DeviceKey}");
-                }
+                if (!manager.SendToDevice(device.DeviceKey, packet))
+                    break; // 该设备发送失败，跳过剩余设备
             }
         }
     }
@@ -623,9 +806,8 @@ public class TelemetryService : IDisposable
     /// <summary>
     /// 获取已连接且处于正常模式的设备列表（USB Manager 未运行 / 无设备 / 无正常模式设备时返回 null）。
     /// </summary>
-    private List<Models.Usb.UsbDeviceInfo>? GetTargetDevices(bool log = true)
+    private static List<Models.Usb.UsbDeviceInfo>? GetTargetDevices(Usb.IUsbSerialManager? manager, bool log = true)
     {
-        var manager = App.UsbManager;
         if (manager is not { IsRunning: true })
         {
             if (log) Debug.WriteLine("[Telemetry] USB Manager 未运行，跳过数据下发");
@@ -661,13 +843,27 @@ public class TelemetryService : IDisposable
 
     public void Dispose()
     {
-        lock (_lock)
+        lock (_lifecycleLock)
         {
-            if (_disposed) return;
-            _disposed = true;
+            lock (_lock)
+            {
+                if (_disposed) return;
+                _disposed = true;
+            }
+
+            try
+            {
+                // 先停止预览和真实采集，再结束 Dispose；
+                // StopCore 不再受 _disposed 拦截，Join/原生调用均在 _lock 外执行。
+                StopPreviewCore();
+                StopCore();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Telemetry] Dispose 异常: {ex}");
+            }
         }
 
-        Stop();
         Debug.WriteLine("[Telemetry] TelemetryService 已释放");
     }
 }

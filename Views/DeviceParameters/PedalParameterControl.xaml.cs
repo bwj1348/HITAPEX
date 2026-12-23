@@ -10,6 +10,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using HITAPEX.Models.Usb;
 using HITAPEX.Services;
+using HITAPEX.Services.Data.Api;
 using HITAPEX.Services.Usb;
 using SharpVectors.Converters;
 
@@ -955,6 +956,7 @@ public partial class PedalParameterControl : UserControl
                 PedalParameters = CaptureCurrentParameters(),
                 IsPersonal = true,
                 DeviceType = Models.Usb.DeviceType.Pedal,
+                DeviceName = _deviceModel,
                 SyncToCloud = edited.SyncToCloud,
                 CloudDocumentId = edited.CloudDocumentId
             };
@@ -1135,19 +1137,18 @@ public partial class PedalParameterControl : UserControl
         try
         {
             var snapshot = _appliedPresetParameters ?? CaptureCurrentParameters();
-            // 游戏列表：个人预设从本地取，云预设从弹窗的云预设列表取，都取不到则为空
-            var games = App.PresetService?.LoadPersonalPresets(Models.Usb.DeviceType.Pedal)
+            // 游戏列表与设备名称：个人预设从本地取，云预设从弹窗的云预设列表取，都取不到则回退当前设备
+            var source = App.PresetService?.LoadPersonalPresets(Models.Usb.DeviceType.Pedal)
                 .FirstOrDefault(p => string.Equals(p.Name, _currentPresetName, StringComparison.OrdinalIgnoreCase))
-                ?.Games
-                ?? GetPresetListPopup()?.FindPreset(_currentPresetName)?.Games
-                ?? [];
+                ?? GetPresetListPopup()?.FindPreset(_currentPresetName);
             var exportItem = new PresetItem
             {
                 Name = _currentPresetName,
-                Games = games,
+                Games = source?.Games ?? [],
                 PedalParameters = snapshot,
                 IsPersonal = true,
-                DeviceType = Models.Usb.DeviceType.Pedal
+                DeviceType = Models.Usb.DeviceType.Pedal,
+                DeviceName = string.IsNullOrEmpty(source?.DeviceName) ? _deviceModel : source.DeviceName
             };
             App.PresetService!.ExportPreset(exportItem, fileName);
             return true;
@@ -1523,7 +1524,7 @@ public partial class PedalParameterControl : UserControl
     {
         UpdateDeadZoneDisplay(_clutchDeadZoneLeft, _clutchDeadZoneRight,
             ClutchDeadZoneLeftThumb, ClutchDeadZoneRightThumb,
-            ClutchDeadZoneLeftProgress, ClutchDeadZoneRightProgress,
+            ClutchDeadZoneLeftTrack, ClutchDeadZoneRightTrack,
             ClutchDeadZoneLeftLabel, ClutchDeadZoneRightLabel);
     }
 
@@ -1561,7 +1562,7 @@ public partial class PedalParameterControl : UserControl
     {
         UpdateDeadZoneDisplay(_brakeDeadZoneLeft, _brakeDeadZoneRight,
             BrakeDeadZoneLeftThumb, BrakeDeadZoneRightThumb,
-            BrakeDeadZoneLeftProgress, BrakeDeadZoneRightProgress,
+            BrakeDeadZoneLeftTrack, BrakeDeadZoneRightTrack,
             BrakeDeadZoneLeftLabel, BrakeDeadZoneRightLabel);
     }
 
@@ -1599,7 +1600,7 @@ public partial class PedalParameterControl : UserControl
     {
         UpdateDeadZoneDisplay(_throttleDeadZoneLeft, _throttleDeadZoneRight,
             ThrottleDeadZoneLeftThumb, ThrottleDeadZoneRightThumb,
-            ThrottleDeadZoneLeftProgress, ThrottleDeadZoneRightProgress,
+            ThrottleDeadZoneLeftTrack, ThrottleDeadZoneRightTrack,
             ThrottleDeadZoneLeftLabel, ThrottleDeadZoneRightLabel);
     }
 
@@ -1626,15 +1627,16 @@ public partial class PedalParameterControl : UserControl
         var position = e.GetPosition(trackCanvas);
         var x = Math.Max(0, Math.Min(227, position.X));
 
+        // 端点值与 XAML 中 227 宽 SVG 轨道的左右端对齐
         if (draggingThumb == "Left")
         {
-            double centerX = Math.Max(0, Math.Min(100, x));
-            deadZoneLeft = Math.Round(centerX / 100.0 * 15.0, 1);
+            double centerX = Math.Max(0, Math.Min(96.5, x));
+            deadZoneLeft = Math.Round(centerX / 96.5 * 15.0, 1);
         }
         else
         {
-            double centerX = Math.Max(124, Math.Min(227, x));
-            deadZoneRight = Math.Round((227.0 - centerX) / 103.0 * 15.0, 1);
+            double centerX = Math.Max(126.3, Math.Min(227, x));
+            deadZoneRight = Math.Round((227.0 - centerX) / 100.7 * 15.0, 1);
         }
 
         updateDisplay();
@@ -1650,27 +1652,26 @@ public partial class PedalParameterControl : UserControl
 
     private static void UpdateDeadZoneDisplay(double deadZoneLeft, double deadZoneRight,
         Ellipse? leftThumb, Ellipse? rightThumb,
-        Rectangle? leftProgress, Rectangle? rightProgress,
+        Path? leftTrack, Path? rightTrack,
         TextBlock? leftLabel, TextBlock? rightLabel)
     {
         if (leftThumb == null || rightThumb == null
-            || leftProgress == null || rightProgress == null
+            || leftTrack == null || rightTrack == null
             || leftLabel == null || rightLabel == null) return;
 
-        double leftProgressWidth = deadZoneLeft / 15.0 * 100.0;
-        double leftThumbPos = deadZoneLeft / 15.0 * 100.0 - 4.5;
-        // 左侧进度条向左扩展 0.5px，遮盖 SVG 轨道左边界抗锯齿缝隙
-        Canvas.SetLeft(leftProgress, -0.5);
-        leftProgress.Width = leftProgressWidth + 0.5;
+        double leftProgressWidth = deadZoneLeft / 15.0 * 96.5;
+        double leftThumbPos = leftProgressWidth - 7.5;
+        // 填充与轨道是同一个图形，只移动渐变终点，避免叠加矩形在亚像素缩放下露出灰色轨道
+        if (leftTrack.Fill is LinearGradientBrush leftBrush)
+            leftBrush.EndPoint = new Point(leftProgressWidth, 0);
         Canvas.SetLeft(leftThumb, leftThumbPos);
         leftLabel.Text = $"{deadZoneLeft:F0}%";
 
-        double rightProgressWidth = deadZoneRight / 15.0 * 103.0;
-        double rightThumbPos = 222.5 - rightProgressWidth;
+        double rightProgressWidth = deadZoneRight / 15.0 * 100.7;
+        double rightThumbPos = 219.5 - rightProgressWidth;
+        if (rightTrack.Fill is LinearGradientBrush rightBrush)
+            rightBrush.EndPoint = new Point(227.0 - rightProgressWidth, 0);
         Canvas.SetLeft(rightThumb, rightThumbPos);
-        // 右侧进度条向右扩展 0.5px，遮盖 SVG 轨道右边界抗锯齿缝隙
-        Canvas.SetLeft(rightProgress, 227.0 - rightProgressWidth);
-        rightProgress.Width = rightProgressWidth + 0.5;
         rightLabel.Text = $"{100.0 - deadZoneRight:F0}%";
     }
 
@@ -1948,8 +1949,16 @@ public partial class PedalParameterControl : UserControl
                 pid = descriptor.NormalMode.Pid;
             }
 
-            var firmwareList = await App.FirmwareApi.GetFirmwareVersionsAsync();
-            var matched = App.FirmwareApi.FindFirmwareForDevice(firmwareList, vid, pid);
+            var query = await App.FirmwareApi.GetRecommendedAsync(vid, pid);
+            if (!query.IsSuccess)
+            {
+                Debug.WriteLine($"[PedalControl] 固件查询失败: {query.Status} {query.ErrorMessage}");
+                if (NewVersionAvailableBorder != null)
+                    NewVersionAvailableBorder.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            var matched = FirmwareApiService.SelectSingleComponentFirmware(query.Firmwares);
 
             if (matched != null && FirmwareUpdateService.IsNewerVersion(_firmwareVersion, matched.Version))
             {
@@ -2250,7 +2259,27 @@ public partial class PedalParameterControl : UserControl
             return;
 
         Debug.WriteLine($"[PedalControl] 踏板串口设备已连接: {device.DeviceKey}");
-        await Application.Current.Dispatcher.InvokeAsync(async () => await RefreshDeviceInfoAsync());
+
+        // 应用退出时 Dispatcher 会取消尚未执行的派发操作，此时直接跳过，
+        // 避免 async void 中抛出未被捕获的 TaskCanceledException。
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.HasShutdownStarted)
+            return;
+
+        try
+        {
+            // InvokeAsync 返回的内部 Task 需要显式 await，否则刷新逻辑中的异常会被静默丢弃
+            var refreshTask = await dispatcher.InvokeAsync(RefreshDeviceInfoAsync);
+            await refreshTask;
+        }
+        catch (OperationCanceledException)
+        {
+            // Dispatcher 关闭导致派发被取消，退出阶段无需处理
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[PedalControl] 设备连接后刷新设备信息异常: {ex}");
+        }
     }
 
     private void OnUsbDeviceDisconnected(UsbDeviceInfo device)

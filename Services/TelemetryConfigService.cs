@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using HITAPEX.Models;
 
@@ -17,24 +18,25 @@ public static class TelemetryConfigService
     /// </summary>
     public static bool ApplyConfig(GameItem game)
     {
+        var port = TelemetryUdpSettingsService.GetEffectiveListenPort(game.Id);
         return game.Id switch
         {
-            25      => ApplyLfsConfig(game),              // Live for Speed
-            365960  => ApplyRFactor2Config(game),         // rFactor 2
-            2399420 => ApplyLmuConfig(game),              // Le Mans Ultimate
-            421020  => ApplyDiRT4Config(game),            // DiRT 4
-            690790  => ApplyDiRTRally2Config(game),       // DiRT Rally 2.0
-            227300  => ApplyScsConfig(game),              // Euro Truck Simulator 2
-            270880  => ApplyScsConfig(game),              // American Truck Simulator
-            1692250 => ApplyF1Config(game, 22),            // F1 22
-            2108330 => ApplyF1Config(game, 23),            // F1 23
-            2488620 => ApplyF1Config(game, 24),            // F1 24
-            3059520 => ApplyF1Config(game, 25),            // F1 25
-            1953520 => ApplyWrcgConfig(),                 // WRC Generations
-            1849250 => ApplyEaWrcConfig(),                // EA Sports WRC
-            1004750 => ApplyWrcConfig(game),              // WRC 8
-            1267540 => ApplyWrcConfig(game),              // WRC 9
-            1462810 => ApplyWrcConfig(game),              // WRC 10
+            25      => ApplyLfsConfig(game, port),                             // Live for Speed
+            365960  => ApplyRFactor2Config(game),                              // rFactor 2
+            2399420 => ApplyLmuConfig(game),                                   // Le Mans Ultimate
+            421020  => ApplyMotionConfig("DiRT 4", port, "DiRT4"),             // DiRT 4
+            690790  => ApplyMotionConfig("DiRT Rally 2.0", port, "DiRTRally2"),// DiRT Rally 2.0
+            227300  => ApplyScsConfig(game),                                   // Euro Truck Simulator 2
+            270880  => ApplyScsConfig(game),                                   // American Truck Simulator
+            1692250 => ApplyMotionConfig("F1 22", port),                       // F1 22
+            2108330 => ApplyMotionConfig("F1 23", port),                       // F1 23
+            2488620 => ApplyMotionConfig("F1 24", port),                       // F1 24
+            3059520 => ApplyMotionConfig("F1 25", port),                       // F1 25 / 26
+            1953520 => ApplyWrcgConfig(port),                                  // WRC Generations
+            1849250 => ApplyEaWrcConfig(port),                                 // EA Sports WRC
+            1004750 => ApplyWrcConfig(game),                                   // WRC 8
+            1267540 => ApplyWrcConfig(game),                                   // WRC 9
+            1462810 => ApplyWrcConfig(game),                                   // WRC 10
             _ => false
         };
     }
@@ -100,9 +102,9 @@ public static class TelemetryConfigService
     // ════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// LFS — 将 cfg.txt 复制到游戏根目录，覆盖或新增。
+    /// LFS — 只更新 OutGauge 设置，缺失时使用内置模板。
     /// </summary>
-    private static bool ApplyLfsConfig(GameItem game)
+    private static bool ApplyLfsConfig(GameItem game, ushort port)
     {
         var gameRoot = ResolveGameRoot(game);
         if (gameRoot == null)
@@ -111,7 +113,32 @@ public static class TelemetryConfigService
             return false;
         }
 
-        return CopyConfigFile("LFS/cfg.txt", Path.Combine(gameRoot, "cfg.txt"));
+        try
+        {
+            var path = Path.Combine(gameRoot, "cfg.txt");
+            if (!File.Exists(path) && !CopyConfigFile("LFS/cfg.txt", path)) return false;
+            ConfigureOutGauge(path, port);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[TelemetryConfig] LFS 配置失败: {ex.Message}");
+            return false;
+        }
+    }
+
+    internal static void ConfigureOutGauge(string path, ushort port)
+    {
+        // 仅修改 ASCII 的 OutGauge 行，其他行按原字节保留。
+        var lines = File.ReadAllLines(path, System.Text.Encoding.Latin1).ToList();
+        foreach (var setting in new[] { "Mode 1", "Delay 1", "IP 127.0.0.1", $"Port {port}" })
+        {
+            var key = "OutGauge " + setting.Split(' ')[0] + " ";
+            int index = lines.FindIndex(line => line.StartsWith(key, StringComparison.OrdinalIgnoreCase));
+            if (index < 0) lines.Add("OutGauge " + setting);
+            else lines[index] = "OutGauge " + setting;
+        }
+        File.WriteAllLines(path, lines, System.Text.Encoding.Latin1);
     }
 
     // ════════════════════════════════════════════════════════════════
@@ -293,65 +320,50 @@ public static class TelemetryConfigService
     }
 
     // ════════════════════════════════════════════════════════════════
-    //  F1 系列
+    //  F1 / DiRT 系列
     // ════════════════════════════════════════════════════════════════
 
-    /// <summary>
-    /// F1 系列 — 在 Documents\My Games\F1 {year}\hardwaresettings\hardware_settings_config.xml 中，
-    /// 将 motion/udp 的 enabled 属性设为 true。文件不存在则返回 false。
-    /// </summary>
-    private static bool ApplyF1Config(GameItem game, int year)
+    private static bool ApplyMotionConfig(string folder, ushort port, string? dirtTemplate = null)
     {
-        var documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        var configPath = Path.Combine(documentsPath, "My Games", $"F1 {year}", "hardwaresettings", "hardware_settings_config.xml");
-
-        if (!File.Exists(configPath))
-        {
-            Debug.WriteLine($"[TelemetryConfig] F1 {year} 配置文件不存在: {configPath}");
-            return false;
-        }
-
+        const string filename = "hardware_settings_config.xml";
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            "My Games", folder, "hardwaresettings", filename);
         try
         {
-            var doc = XDocument.Load(configPath);
-            var motion = doc.Root?.Element("motion");
-            if (motion == null)
-            {
-                Debug.WriteLine($"[TelemetryConfig] F1 {year} 未找到 <motion> 节点");
+            if (!File.Exists(path) && (dirtTemplate == null || !CopyConfigFile($"{dirtTemplate}/{filename}", path)))
                 return false;
-            }
-
-            var udp = motion.Element("udp");
-            if (udp == null)
-            {
-                Debug.WriteLine($"[TelemetryConfig] F1 {year} 未找到 <motion>/<udp> 节点");
-                return false;
-            }
-
-            var enabled = udp.Attribute("enabled");
-            if (enabled == null)
-            {
-                udp.SetAttributeValue("enabled", "true");
-            }
-            else if (enabled.Value != "true")
-            {
-                enabled.Value = "true";
-            }
-            else
-            {
-                Debug.WriteLine($"[TelemetryConfig] F1 {year} UDP 遥测已启用");
-                return true;
-            }
-
-            doc.Save(configPath);
-            Debug.WriteLine($"[TelemetryConfig] F1 {year} UDP 遥测已启用: {configPath}");
-            return true;
+            return ConfigureMotion(path, port, dirtTemplate != null);
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[TelemetryConfig] F1 {year} 配置修改失败: {ex.Message}");
+            Debug.WriteLine($"[TelemetryConfig] {folder} 配置失败: {ex.Message}");
             return false;
         }
+    }
+
+    internal static bool ConfigureMotion(string path, ushort port, bool dirt)
+    {
+        var doc = XDocument.Load(path, LoadOptions.PreserveWhitespace);
+        var motion = doc.Root?.Element(dirt ? "motion_platform" : "motion");
+        if (motion == null) return false;
+        var udp = motion.Element("udp");
+        if (udp == null)
+        {
+            if (!dirt) return false;
+            udp = new XElement("udp");
+            motion.Add(udp);
+        }
+        // F1 25 / 26 共用该文件，保留玩家在游戏里选择的数据格式。
+        udp.SetAttributeValue("enabled", "true");
+        udp.SetAttributeValue("port", port);
+        if (dirt)
+        {
+            udp.SetAttributeValue("extradata", 3);
+            udp.SetAttributeValue("ip", "127.0.0.1");
+            udp.SetAttributeValue("delay", 1);
+        }
+        doc.Save(path, SaveOptions.DisableFormatting);
+        return true;
     }
 
     // ════════════════════════════════════════════════════════════════
@@ -362,7 +374,7 @@ public static class TelemetryConfigService
     /// WRC Generations — 在 Documents\My Games\WRCG\UserSettings.cfg 中设置 UDP 遥测参数。
     /// 文件不存在则返回 false；已存在的参数更新值，不存在则追加。
     /// </summary>
-    private static bool ApplyWrcgConfig()
+    private static bool ApplyWrcgConfig(ushort port)
     {
         var documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         var configPath = Path.Combine(documentsPath, "My Games", "WRCG", "UserSettings.cfg");
@@ -376,8 +388,8 @@ public static class TelemetryConfigService
         var settings = new Dictionary<string, string>
         {
             ["WRC.Telemetry.EnableTelemetry"] = "true",
-            ["WRC.Telemetry.TelemetryAdress"] = "\"127.0.1.1\"",
-            ["WRC.Telemetry.TelemetryPort"] = "20777",
+            ["WRC.Telemetry.TelemetryAdress"] = "\"127.0.0.1\"",
+            ["WRC.Telemetry.TelemetryPort"] = port.ToString(),
             ["WRC.Telemetry.TelemetryRate"] = "60",
         };
 
@@ -479,7 +491,7 @@ public static class TelemetryConfigService
     /// <summary>
     /// EA WRC — 部署遥测配置文件到 Documents\My Games\WRC\telemetry\。
     /// </summary>
-    private static bool ApplyEaWrcConfig()
+    private static bool ApplyEaWrcConfig(ushort port)
     {
         var documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         var telemetryDir = Path.Combine(documentsPath, "My Games", "WRC", "telemetry");
@@ -518,11 +530,7 @@ public static class TelemetryConfigService
                     return false;
             }
 
-            // 3. 在 config.json 的 udp.packets 中注入 wrc_cwyx 条目
-            if (File.Exists(configPath))
-                return InjectEaWrcPackets(configPath);
-
-            return true;
+            return ConfigureEaWrcPackets(configPath, port);
         }
         catch (Exception ex)
         {
@@ -531,178 +539,30 @@ public static class TelemetryConfigService
         }
     }
 
-    /// <summary>
-    /// 在 EA WRC 的 config.json 中确保 udp.packets 包含所有 wrc_cwyx 条目。
-    /// 使用文本级别插入，不重新序列化，保持原文件格式不变。
-    /// </summary>
-    private static bool InjectEaWrcPackets(string configPath)
+    /// <summary>补齐本应用的本机输出，不改动其他插件或远端目标。</summary>
+    internal static bool ConfigureEaWrcPackets(string path, ushort port)
     {
-        try
+        var config = JsonNode.Parse(File.ReadAllText(path));
+        var template = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "Assets", "TelemetryConfigs", "eawrc", "config.json")));
+        if (config?["udp"]?["packets"] is not JsonArray packets ||
+            template?["udp"]?["packets"] is not JsonArray defaults) return false;
+
+        foreach (var entry in defaults.OfType<JsonObject>().Where(p => (string?)p["structure"] == "wrc_cwyx"))
         {
-            var lines = File.ReadAllLines(configPath).ToList();
-
-            // 找到 "packets": [ 所在行
-            int packetsOpenLine = -1;
-            int indent = 0;
-            for (int i = 0; i < lines.Count; i++)
+            var name = (string?)entry["packet"];
+            var current = packets.OfType<JsonObject>().FirstOrDefault(p =>
+                (string?)p["structure"] == "wrc_cwyx" && (string?)p["packet"] == name &&
+                (string?)p["ip"] == "127.0.0.1");
+            if (current == null)
             {
-                var t = lines[i].Trim();
-                if (t == "\"packets\": [")
-                {
-                    packetsOpenLine = i;
-                    indent = lines[i].IndexOf('"');
-                    break;
-                }
+                current = entry.DeepClone().AsObject();
+                packets.Add(current);
             }
-            if (packetsOpenLine < 0)
-            {
-                Debug.WriteLine("[TelemetryConfig] EA WRC 未找到 \"packets\" 数组");
-                return false;
-            }
-
-            // 找到 packets 数组的闭合 ]（与 "packets" 同级的 ]）
-            int packetsCloseLine = -1;
-            int depth = 0;
-            for (int i = packetsOpenLine; i < lines.Count; i++)
-            {
-                foreach (char c in lines[i])
-                {
-                    if (c == '[') depth++;
-                    else if (c == ']') depth--;
-                }
-                if (depth == 0 && i != packetsOpenLine)
-                {
-                    packetsCloseLine = i;
-                    break;
-                }
-            }
-            if (packetsCloseLine < 0)
-            {
-                Debug.WriteLine("[TelemetryConfig] EA WRC 未找到 \"packets\" 数组闭合括号");
-                return false;
-            }
-
-            // 检查是否已有 wrc_cwyx 条目（简单字符串匹配）
-            var existingText = string.Join("\n", lines);
-            if (existingText.Contains("\"structure\": \"wrc_cwyx\""))
-            {
-                Debug.WriteLine("[TelemetryConfig] EA WRC wrc_cwyx packets 已存在，无需修改");
-                return true;
-            }
-
-            // 确保前一个条目以逗号结尾（如果数组中已有条目）
-            // 找到 ] 前面第一个非空行
-            int lastContentLine = packetsCloseLine - 1;
-            while (lastContentLine > packetsOpenLine && string.IsNullOrWhiteSpace(lines[lastContentLine]))
-                lastContentLine--;
-
-            // 确保前一个条目结尾有逗号
-            if (lastContentLine > packetsOpenLine)
-            {
-                var trimmed = lines[lastContentLine].TrimEnd();
-                if (!trimmed.EndsWith(',') && !trimmed.EndsWith('{'))
-                {
-                    // 行可能以 } 结尾，检查之后是否有逗号
-                    if (trimmed.EndsWith('}') || trimmed.EndsWith('"'))
-                    {
-                        // 找最后一个非空白字符的位置
-                        var lastCharIdx = lines[lastContentLine].LastIndexOfAny(['}', '"', ']']);
-                        if (lastCharIdx >= 0 && lines[lastContentLine].Length > lastCharIdx + 1)
-                        {
-                            var after = lines[lastContentLine].Substring(lastCharIdx + 1).TrimEnd();
-                            if (!after.EndsWith(','))
-                                lines[lastContentLine] = lines[lastContentLine].TrimEnd() + ",";
-                        }
-                        else if (lastCharIdx >= 0)
-                        {
-                            lines[lastContentLine] = lines[lastContentLine].TrimEnd() + ",";
-                        }
-                    }
-                }
-            }
-
-            var prefix = new string('\t', indent / 4 + 3);
-            var newEntries = new[]
-            {
-                $"{prefix}{{",
-                $"{prefix}\t\"structure\": \"wrc_cwyx\",",
-                $"{prefix}\t\"packet\": \"session_start\",",
-                $"{prefix}\t\"ip\": \"127.0.0.1\",",
-                $"{prefix}\t\"port\": 26666,",
-                $"{prefix}\t\"frequencyHz\": 0,",
-                $"{prefix}\t\"bEnabled\": false",
-                $"{prefix}}},",
-                $"{prefix}{{",
-                $"{prefix}\t\"structure\": \"wrc_cwyx\",",
-                $"{prefix}\t\"packet\": \"session_update\",",
-                $"{prefix}\t\"ip\": \"127.0.0.1\",",
-                $"{prefix}\t\"port\": 26666,",
-                $"{prefix}\t\"frequencyHz\": -1,",
-                $"{prefix}\t\"bEnabled\": true",
-                $"{prefix}}},",
-                $"{prefix}{{",
-                $"{prefix}\t\"structure\": \"wrc_cwyx\",",
-                $"{prefix}\t\"packet\": \"session_end\",",
-                $"{prefix}\t\"ip\": \"127.0.0.1\",",
-                $"{prefix}\t\"port\": 26666,",
-                $"{prefix}\t\"frequencyHz\": 0,",
-                $"{prefix}\t\"bEnabled\": false",
-                $"{prefix}}},",
-                $"{prefix}{{",
-                $"{prefix}\t\"structure\": \"wrc_cwyx\",",
-                $"{prefix}\t\"packet\": \"session_pause\",",
-                $"{prefix}\t\"ip\": \"127.0.0.1\",",
-                $"{prefix}\t\"port\": 26666,",
-                $"{prefix}\t\"frequencyHz\": 0,",
-                $"{prefix}\t\"bEnabled\": false",
-                $"{prefix}}},",
-                $"{prefix}{{",
-                $"{prefix}\t\"structure\": \"wrc_cwyx\",",
-                $"{prefix}\t\"packet\": \"session_resume\",",
-                $"{prefix}\t\"ip\": \"127.0.0.1\",",
-                $"{prefix}\t\"port\": 26666,",
-                $"{prefix}\t\"frequencyHz\": 0,",
-                $"{prefix}\t\"bEnabled\": false",
-                $"{prefix}}}",
-            };
-
-            lines.InsertRange(packetsCloseLine, newEntries);
-            File.WriteAllLines(configPath, lines);
-            Debug.WriteLine("[TelemetryConfig] EA WRC wrc_cwyx packets 已注入");
-            return true;
+            current["port"] = (int)port;
+            if (name == "session_update") current["bEnabled"] = true;
         }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[TelemetryConfig] EA WRC packets 注入失败: {ex.Message}");
-            return false;
-        }
-    }
-
-    // ════════════════════════════════════════════════════════════════
-    //  DiRT 系列
-    // ════════════════════════════════════════════════════════════════
-
-    /// <summary>
-    /// DiRT 4 — 将 hardware_settings_config.xml 复制到 Documents\My Games\DiRT 4\hardwaresettings\。
-    /// </summary>
-    private static bool ApplyDiRT4Config(GameItem game)
-    {
-        var documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        var destDir = Path.Combine(documentsPath, "My Games", "DiRT 4", "hardwaresettings");
-        var destPath = Path.Combine(destDir, "hardware_settings_config.xml");
-
-        return CopyConfigFile("DiRT4/hardware_settings_config.xml", destPath);
-    }
-
-    /// <summary>
-    /// DiRT Rally 2.0 — 将 hardware_settings_config.xml 复制到 Documents\My Games\DiRT Rally 2.0\hardwaresettings\。
-    /// </summary>
-    private static bool ApplyDiRTRally2Config(GameItem game)
-    {
-        var documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        var destDir = Path.Combine(documentsPath, "My Games", "DiRT Rally 2.0", "hardwaresettings");
-        var destPath = Path.Combine(destDir, "hardware_settings_config.xml");
-
-        return CopyConfigFile("DiRTRally2/hardware_settings_config.xml", destPath);
+        File.WriteAllText(path, config.ToJsonString(JsonOptions));
+        return true;
     }
 }

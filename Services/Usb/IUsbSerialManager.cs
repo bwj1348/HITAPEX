@@ -18,7 +18,7 @@ public interface IUsbSerialManager : IDisposable
     /// <summary>设备断开连接时触发</summary>
     event Action<UsbDeviceInfo>? DeviceDisconnected;
 
-    /// <summary>从设备收到原始数据时触发（未经协议解析的字节数组）</summary>
+    /// <summary>从设备收到一个完整 64 字节协议帧时触发（已按帧边界重组，未经协议解析）</summary>
     event Action<UsbDeviceInfo, byte[]>? RawDataReceived;
 
     /// <summary>设备发生错误时触发</summary>

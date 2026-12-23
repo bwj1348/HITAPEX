@@ -1,0 +1,73 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>HITAPEX_Setup</AssemblyName>
+    <RootNamespace>HITAPEX.Setup</RootNamespace>
+    <ApplicationIcon>..\..\Assets\AppIcon.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <!-- 单文件发布形态由 build-setup.ps1 通过 -p:PublishSingleFile=true -r win-x64 显式控制 -->
+  <!-- 单文件发布：原生运行库一并打入 exe，实现真正单文件分发 -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FluentWPF" Version="0.10.2" />
+    <PackageReference Include="SharpVectors.Wpf" Version="1.8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Installer.Core\Installer.Core.csproj" />
+  </ItemGroup>
+
+  <!-- 未生成完整载荷时可编译 UI，但禁止发布。摘要由打包脚本在加入新版卸载器后生成。 -->
+  <ItemGroup Condition="Exists('Payload\payload.zip') and Exists('Payload\payload.sha256')">
+    <EmbeddedResource Include="Payload\payload.zip" LogicalName="Payload.payload.zip" />
+    <EmbeddedResource Include="Payload\payload.sha256" LogicalName="Payload.payload.sha256" />
+  </ItemGroup>
+
+  <Target Name="ValidateReleasePayload" BeforeTargets="PrepareForPublish" Condition="'$(Configuration)' != 'Debug'">
+    <Error Condition="!Exists('Payload\payload.zip') or !Exists('Payload\payload.sha256')"
+           Text="Missing verified payload. Run installer/build-setup.ps1 without -SkipPayloadZip." />
+    <GetFileHash Files="Payload\payload.zip" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ActualPayloadHash" />
+    </GetFileHash>
+    <ReadLinesFromFile File="Payload\payload.sha256">
+      <Output TaskParameter="Lines" ItemName="ExpectedPayloadHash" />
+    </ReadLinesFromFile>
+    <Error Condition="'$(ActualPayloadHash)' != '@(ExpectedPayloadHash)'" Text="Payload checksum mismatch." />
+  </Target>
+
+  <!-- 本地化 JSON 与许可协议文本以嵌入式资源随包携带（单文件模式下也能可靠加载） -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\Resources\Locales\*.json">
+      <LogicalName>Locales.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\LICENSE_english.txt" LogicalName="License.en-US.txt" />
+    <EmbeddedResource Include="..\LICENSE_chinesesimplified.txt" LogicalName="License.zh-CN.txt" />
+    <EmbeddedResource Include="..\PRIVACY_english.txt" LogicalName="Privacy.en-US.txt" />
+    <EmbeddedResource Include="..\PRIVACY_chinesesimplified.txt" LogicalName="Privacy.zh-CN.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Fonts\Orbitron-VariableFont_wght.ttf" />
+    <Resource Include="Assets\Group126548508.svg" />
+    <Resource Include="Assets\Group1265485087.svg" />
+    <Resource Include="Assets\Group126550031.svg" />
+    <Resource Include="Assets\LogoWordmark.svg" />
+    <Resource Include="Assets\Group4.svg" />
+    <Resource Include="Assets\base.png" />
+    <Resource Include="Assets\steeringwheel.png" />
+    <Resource Include="Assets\pedal.png" />
+    <Resource Include="Assets\Radial.png" />
+    <Resource Include="..\..\Assets\AppIcon.ico" Link="Assets\AppIcon.ico" />
+  </ItemGroup>
+
+</Project>

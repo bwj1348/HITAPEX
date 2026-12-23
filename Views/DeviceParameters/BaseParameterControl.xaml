@@ -9,6 +9,17 @@
              d:DesignHeight="884" d:DesignWidth="1202"
              Background="Transparent">
     <UserControl.Resources>
+        <!-- 选项卡内容淡入动画（与设置界面一致：0.3s、CubicEase EaseOut） -->
+        <Storyboard x:Key="FadeInStoryboard">
+            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                             From="0" To="1"
+                             Duration="0:0:0.3">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut"/>
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+
         <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="0,1">
             <GradientStop Color="#C60E0E" Offset="0"/>
             <GradientStop Color="#600707" Offset="1"/>
@@ -77,6 +88,969 @@
             </Setter>
             <Setter Property="Stretch" Value="Fill"/>
         </Style>
+
+        <!-- 选项卡选中渐变色（描边与填充共用） -->
+        <LinearGradientBrush x:Key="TabSelectedGradient" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#C60E0E" Offset="0"/>
+            <GradientStop Color="#600707" Offset="1"/>
+        </LinearGradientBrush>
+
+        <!-- 角度显示条红色渐变：对应 SVG 的 userSpaceOnUse 渐变（x 从 291 到 181） -->
+        <LinearGradientBrush x:Key="AngleDisplayGradient" MappingMode="Absolute"
+                             StartPoint="291,2.5" EndPoint="181,2.5">
+            <GradientStop Color="#C60E0E" Offset="0"/>
+            <GradientStop Color="#600707" Offset="1"/>
+        </LinearGradientBrush>
+
+        <!-- 选项卡样式（左） -->
+        <Style x:Key="SectionTabStyle" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontStyle" Value="Italic"/>
+            <Setter Property="Width" Value="246"/>
+            <Setter Property="Height" Value="45"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Width="246" Height="45">
+                            <Path x:Name="ButtonPath"
+                                  Data="M15.9058 1.5H236.7C237.984 1.5 239.165 2.20315 239.777 3.33203L243.752 10.666C244.245 11.5751 244.31 12.6562 243.931 13.6182L233.025 41.2832C232.498 42.6205 231.207 43.4999 229.769 43.5H8.9751C7.69107 43.4999 6.50985 42.7968 5.89795 41.668L1.92236 34.334C1.42962 33.4249 1.36443 32.3438 1.74365 31.3818L12.6499 3.7168C13.1771 2.37956 14.4684 1.50019 15.9058 1.5Z"
+                                  Stretch="Fill"
+                                  Fill="Transparent"
+                                  Stroke="{StaticResource TabSelectedGradient}"
+                                  StrokeThickness="3"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              TextElement.Foreground="#FFFFFF"
+                                              TextElement.FontWeight="Bold"
+                                              TextElement.FontSize="22"
+                                              TextElement.FontStyle="Italic"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="ButtonPath" Property="Fill" Value="{StaticResource TabSelectedGradient}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 选项卡样式（中，左边缘与右侧选项卡衔接） -->
+        <Style x:Key="SectionTabMidStyle" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontStyle" Value="Italic"/>
+            <Setter Property="Width" Value="246"/>
+            <Setter Property="Height" Value="45"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Width="246" Height="45">
+                            <Path x:Name="ButtonPath"
+                                  Data="M12.5693 1.5H236.7C237.984 1.5 239.165 2.20315 239.777 3.33203L243.752 10.666C244.245 11.5751 244.31 12.6562 243.931 13.6182L233.025 41.2832C232.498 42.6205 231.207 43.4999 229.769 43.5H5.00488C2.53554 43.4999 0.843171 41.0117 1.75 38.7148L11.2217 14.7236C11.9285 12.9335 11.8061 10.9222 10.8867 9.23145L9.49512 6.67188C8.22694 4.33976 9.91476 1.5002 12.5693 1.5Z"
+                                  Stretch="Fill"
+                                  Fill="Transparent"
+                                  Stroke="{StaticResource TabSelectedGradient}"
+                                  StrokeThickness="3"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              TextElement.Foreground="#FFFFFF"
+                                              TextElement.FontWeight="Bold"
+                                              TextElement.FontSize="22"
+                                              TextElement.FontStyle="Italic"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="ButtonPath" Property="Fill" Value="{StaticResource TabSelectedGradient}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 选项卡样式（右） -->
+        <Style x:Key="SectionTabStyle2" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontStyle" Value="Italic"/>
+            <Setter Property="Width" Value="246"/>
+            <Setter Property="Height" Value="45"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Width="244" Height="45">
+                            <Path x:Name="ButtonPath"
+                                  Data="M12.5693 1.5H234.862C236.146 1.5001 237.328 2.20313 237.939 3.33203L241.914 10.666C242.407 11.575 242.472 12.6553 242.093 13.6172L231.188 41.2832C230.66 42.6205 229.369 43.4998 227.932 43.5H5.00488C2.53554 43.4999 0.843171 41.0117 1.75 38.7148L11.2217 14.7236C11.9285 12.9335 11.8061 10.9222 10.8867 9.23145L9.49512 6.67188C8.22694 4.33976 9.91476 1.5002 12.5693 1.5Z"
+                                  Stretch="Fill"
+                                  Fill="Transparent"
+                                  Stroke="{StaticResource TabSelectedGradient}"
+                                  StrokeThickness="3"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              TextElement.Foreground="#FFFFFF"
+                                              TextElement.FontWeight="Bold"
+                                              TextElement.FontSize="22"
+                                              TextElement.FontStyle="Italic"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="ButtonPath" Property="Fill" Value="{StaticResource TabSelectedGradient}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 参数滑块样式（红色进度 + 圆形滑块） -->
+        <Style x:Key="ParamSliderStyle" TargetType="Slider">
+            <Setter Property="Height" Value="15"/>
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="100"/>
+            <Setter Property="Value" Value="50"/>
+            <Setter Property="TickFrequency" Value="1"/>
+            <Setter Property="IsSnapToTickEnabled" Value="True"/>
+            <!-- 全局点击 / 键盘步进：点击轨道跳 10%，方向键跳 1%；单个滑块可在实例上覆盖 -->
+            <Setter Property="LargeChange" Value="10"/>
+            <Setter Property="SmallChange" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid Height="15" VerticalAlignment="Center" SnapsToDevicePixels="True">
+                            <Track x:Name="PART_Track" VerticalAlignment="Center" Margin="-7.5,0,-7.5,0">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="5" CornerRadius="2.5" Margin="7.5,0,-7.5,0">
+                                                    <Border.Background>
+                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                                            <GradientStop Color="#600707" Offset="0"/>
+                                                            <GradientStop Color="#C60E0E" Offset="1"/>
+                                                        </LinearGradientBrush>
+                                                    </Border.Background>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="5" Background="#EEEEEE" CornerRadius="2.5" Margin="-7.5,0,7.5,0"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+
+                                <Track.Thumb>
+                                    <Thumb Width="15" Height="15" Cursor="Hand">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Ellipse Width="15" Height="15" Fill="#C60E0E"/>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 开关样式（红/绿双色斜切开关） -->
+        <Style x:Key="DualStateSvgToggleStyle" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Width" Value="42"/>
+            <Setter Property="Height" Value="20"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Viewbox Stretch="Fill">
+                            <Grid Width="46" Height="24">
+                                <Path Data="M20.6406 23.5L26.3906 0.5H45.3594L39.6094 23.5H20.6406Z" Fill="#C60E0E" Stroke="#801111" StrokeThickness="1"/>
+                                <Path Data="M0.640625 23.5L6.39062 0.5H25.3594L19.6094 23.5H0.640625Z" Fill="#22C55E" Stroke="#1F6B3B" StrokeThickness="1"/>
+                                <Path Opacity="0.2" Fill="Black" Data="M6.06897 8H14L16 0H13.931H6L4 8H6.06897Z M14.069 16H22L24 8H21.931H14L12 16H14.069Z M34.069 16H42L44 8H41.931H34L32 16H34.069Z M2.06897 24H10L12 16H9.93103H2L0 24H2.06897Z M22.069 24H30L32 16H29.931H22L20 24H22.069Z M26.069 8H34L36 0H33.931H26L24 8H26.069Z"/>
+                                <Grid x:Name="ThumbContainer">
+                                    <Grid.RenderTransform>
+                                        <TranslateTransform x:Name="ThumbTranslate" X="-20"/>
+                                    </Grid.RenderTransform>
+                                    <Path Data="M20.6406 23.5L26.3906 0.5H45.3594L39.6094 23.5H20.6406Z" Fill="#727273" Stroke="#424242" StrokeThickness="1"/>
+                                    <Path Opacity="0.2" Fill="Black" Data="M34.069 16H42L44 8H41.931H34L32 16H34.069Z M22.069 24H30L32 16H29.931H22L20 24H22.069Z M26.069 8H34L36 0H33.931H26L24 8H26.069Z"/>
+                                </Grid>
+                            </Grid>
+                        </Viewbox>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ThumbTranslate" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.2">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ThumbTranslate" Storyboard.TargetProperty="X" To="-20" Duration="0:0:0.2">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 分段单选样式（限位刚力等少量互斥选项） -->
+        <Style x:Key="SegmentRadioStyle" TargetType="RadioButton">
+            <Setter Property="Width" Value="104"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#EEEEEE"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Width="104" Height="32">
+                            <Path x:Name="SegmentPath" Data="M10 0H104L94 32H0Z" Stretch="Fill"
+                                  Fill="Transparent" Stroke="#33EEEEEE" StrokeThickness="1"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="SegmentPath" Property="Fill" Value="#1AEEEEEE"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="SegmentPath" Property="Fill" Value="{StaticResource TabSelectedGradient}"/>
+                                <Setter TargetName="SegmentPath" Property="Stroke" Value="{StaticResource TabSelectedGradient}"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 风扇转速选项样式：未选中为半透明矩形，选中为斜切红色渐变形状 -->
+        <Style x:Key="FanSpeedOptionStyle" TargetType="RadioButton">
+            <Setter Property="Width" Value="80"/>
+            <Setter Property="Height" Value="35"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#EEEEEE"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Width="80" Height="35" Background="Transparent">
+                            <!-- 未选中：80 × 35 矩形 -->
+                            <Rectangle x:Name="IdleRect" Fill="#33EEEEEE"/>
+                            <!-- 选中：斜切形状（左上、右下 6px 斜切）+ 红色渐变 -->
+                            <Path x:Name="SelectedShape" Visibility="Collapsed" Stretch="Fill"
+                                  Data="M6 0H80V29L74 35H0V6L6 0Z">
+                                <Path.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#C60E0E" Offset="0"/>
+                                        <GradientStop Color="#600707" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Path.Fill>
+                            </Path>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="IdleRect" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="SelectedShape" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 下拉框样式（参考 SteeringComboBoxStyle） -->
+        <Style x:Key="BaseComboBoxStyle" TargetType="ComboBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#EEEEEE"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <ControlTemplate.Resources>
+                            <Style TargetType="ScrollBar">
+                                <Setter Property="Background" Value="#D9D9D9"/>
+                                <Setter Property="Width" Value="3"/>
+                                <Setter Property="Margin" Value="0,4,8,4"/>
+                                <Setter Property="MinWidth" Value="0"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ScrollBar">
+                                            <Border Background="{TemplateBinding Background}" Width="{TemplateBinding Width}" CornerRadius="1.5">
+                                                <Track x:Name="PART_Track" IsDirectionReversed="true">
+                                                    <Track.Thumb>
+                                                        <Thumb>
+                                                            <Thumb.Template>
+                                                                <ControlTemplate TargetType="Thumb">
+                                                                    <Border Background="#C60E0E" CornerRadius="1.5" Margin="0"/>
+                                                                </ControlTemplate>
+                                                            </Thumb.Template>
+                                                        </Thumb>
+                                                    </Track.Thumb>
+                                                </Track>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ControlTemplate.Resources>
+                        <Grid>
+                            <!-- 底板：单一斜切几何（左上 / 右下 6px 斜切），左右侧与主体连成一体，避免缩放时多块拼接出现接缝 -->
+                            <Path x:Name="ComboBackgroundPath" Fill="#EEEEEE" Opacity="0.2" Stretch="Fill"
+                                  Data="M6 0H349V29L343 35H0V6L6 0Z"/>
+
+                            <ToggleButton x:Name="ToggleButton" Background="Transparent" BorderThickness="0"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                          Cursor="Hand">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Grid Background="Transparent"/>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+
+                            <TextBlock x:Name="ContentSite" Text="{TemplateBinding SelectionBoxItem}"
+                                       TextTrimming="CharacterEllipsis" FontSize="16"
+                                       Foreground="#EEEEEE" VerticalAlignment="Center"
+                                       HorizontalAlignment="Left" Margin="10,0,43,0"
+                                       IsHitTestVisible="False"/>
+
+                            <Path x:Name="Arrow" Data="M13.0605 1.06055L7.06055 7.06055L1.06055 1.06055"
+                                  Stroke="#EEEEEE" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  HorizontalAlignment="Right" Margin="0,0,10,0"
+                                  VerticalAlignment="Center" IsHitTestVisible="False"
+                                  RenderTransformOrigin="0.5,0.5">
+                                <Path.RenderTransform>
+                                    <RotateTransform Angle="0"/>
+                                </Path.RenderTransform>
+                            </Path>
+
+                            <Popup x:Name="Popup" IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   AllowsTransparency="True" Placement="Bottom"
+                                   VerticalOffset="-11" PopupAnimation="Fade">
+                                <Grid Width="{TemplateBinding ActualWidth}">
+                                    <!-- 弹出框背景：单一斜切几何（右上 / 右下 6px 斜切），避免多块拼接产生接缝 -->
+                                    <Grid x:Name="PopupBackgroundRoot" SizeChanged="ComboBoxPopupBackground_SizeChanged">
+                                        <Path x:Name="ComboBoxPopupBackgroundPath" Fill="#474747" Stretch="Fill"
+                                              Data="M0 11H343L349 5V29L343 35H0V11Z"/>
+                                        <!-- 顶部边框横线 -->
+                                        <Border Height="1" Background="#EEEEEE" VerticalAlignment="Top"
+                                                Margin="0,11,6,0"/>
+                                        <!-- 顶部边框斜线（右上角） -->
+                                        <Line X1="0" Y1="11" X2="6" Y2="6"
+                                              Stroke="#EEEEEE" StrokeThickness="1"
+                                              HorizontalAlignment="Right" VerticalAlignment="Top"
+                                              StrokeEndLineCap="Round"/>
+                                    </Grid>
+
+                                    <ScrollViewer MaxHeight="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=179}" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled"
+                                                  Margin="0,17,0,5">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsDropDownOpen" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Arrow"
+                                                Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                To="180" Duration="0:0:0.2">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Arrow"
+                                                Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                To="0" Duration="0:0:0.2">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Foreground" Value="#EEEEEE"/>
+                        <Setter Property="FontSize" Value="16"/>
+                        <Setter Property="FontWeight" Value="Bold"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBoxItem">
+                                    <Border x:Name="ItemBorder" Background="{TemplateBinding Background}"
+                                            Padding="0,8" Margin="8,2,8,2">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="23"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Path x:Name="CheckMark" Grid.Column="0"
+                                                  Data="M11.75 0.75L5.1532 9.75L0.75 6.37909"
+                                                  Stroke="#EEEEEE" StrokeThickness="1.5" Stretch="None"
+                                                  VerticalAlignment="Top" HorizontalAlignment="Center"
+                                                  Visibility="Hidden" Margin="0,5,0,0"/>
+
+                                            <TextBlock Grid.Column="1" Text="{TemplateBinding Content}"
+                                                       TextWrapping="Wrap" VerticalAlignment="Center"
+                                                       HorizontalAlignment="Left"/>
+                                        </Grid>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+                                            <Setter TargetName="ItemBorder" Property="Background">
+                                                <Setter.Value>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                        <GradientStop Color="#C60E0E" Offset="0"/>
+                                                        <GradientStop Color="#600707" Offset="1"/>
+                                                    </LinearGradientBrush>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Trigger>
+                                        <MultiTrigger>
+                                            <MultiTrigger.Conditions>
+                                                <Condition Property="IsMouseOver" Value="True"/>
+                                                <Condition Property="IsSelected" Value="False"/>
+                                            </MultiTrigger.Conditions>
+                                            <Setter TargetName="ItemBorder" Property="Background">
+                                                <Setter.Value>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                        <GradientStop Color="#C60E0E" Offset="0"/>
+                                                        <GradientStop Color="#600707" Offset="1"/>
+                                                    </LinearGradientBrush>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </MultiTrigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 色块单选样式 -->
+        <Style x:Key="ColorBlockRadioStyle" TargetType="RadioButton">
+            <Setter Property="Width" Value="50"/>
+            <Setter Property="Height" Value="35"/>
+            <Setter Property="Margin" Value="0,0,-6,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Width="50" Height="35">
+                            <Path x:Name="LargeBorder" Data="M1.38327 34L12.2817 1H48.7065L37.8071 34H1.38327Z"
+                                  Stroke="{TemplateBinding Background}" StrokeThickness="10" Fill="Transparent" Stretch="None">
+                                <Path.Clip>
+                                    <PathGeometry Figures="M1.38327 34L12.2817 1H48.7065L37.8071 34H1.38327Z"/>
+                                </Path.Clip>
+                            </Path>
+                            <Path x:Name="SmallFill" Data="M17.1936 31.1113H35.5979L44.6442 3.88911H38.9253H14.4901L5.44388 31.1113H17.1936Z"
+                                  Fill="{TemplateBinding Background}" Stretch="None"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="LargeBorder" Property="StrokeThickness" Value="2"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 斜切按钮样式（次要操作） -->
+        <Style x:Key="SlantButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="168"/>
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#EEEEEE"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Path x:Name="ButtonPath" Data="M12 0H168V32L156 44H0V12Z" Stretch="Fill"
+                                  Fill="Transparent" Stroke="#33EEEEEE" StrokeThickness="1"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonPath" Property="Fill" Value="#1AEEEEEE"/>
+                                <Setter TargetName="ButtonPath" Property="Stroke" Value="#80EEEEEE"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonPath" Property="Fill" Value="#0DEEEEEE"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 斜切按钮样式（主要操作） -->
+        <Style x:Key="SlantPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource SlantButtonStyle}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Path x:Name="ButtonPath" Data="M12 0H168V32L156 44H0V12Z" Stretch="Fill"
+                                  Fill="{StaticResource TabSelectedGradient}"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonPath" Property="Stroke" Value="#FF3B3B"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonPath" Property="Opacity" Value="0.85"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 工作模式选项样式（安全模式 / 高扭矩模式，二选一） -->
+        <Style x:Key="WorkModeOptionStyle" TargetType="RadioButton">
+            <Setter Property="Width" Value="200"/>
+            <Setter Property="Height" Value="61"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="#EEEEEE"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Width="200" Height="61" Background="Transparent">
+                            <!-- 选中态：底部 0~65% 高度的红色渐变 -->
+                            <Rectangle x:Name="SelectedFill" Visibility="Collapsed">
+                                <Rectangle.Fill>
+                                    <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
+                                        <GradientStop Color="#80C60E0E" Offset="0"/>
+                                        <GradientStop Color="#00600707" Offset="0.65"/>
+                                    </LinearGradientBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+
+                            <!-- 底部 2px 长条 -->
+                            <Rectangle x:Name="BottomBar" Height="2" VerticalAlignment="Bottom" Fill="#33EEEEEE"/>
+
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,0,0,0"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="SelectedFill" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="BottomBar" Property="Fill" Value="#C60E0E"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 对中按钮样式（斜切外形，无描边、无悬停 / 按下效果） -->
+        <Style x:Key="CenterButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="256"/>
+            <Setter Property="Height" Value="35"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="#EEEEEE"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Width="256" Height="35">
+                            <Path Data="M6 0L256 3.88026e-05V29L250 35L0 35V6L6 0Z" Stretch="Fill">
+                                <Path.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#C60E0E" Offset="0"/>
+                                        <GradientStop Color="#600707" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Path.Fill>
+                            </Path>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 转向角预设按钮样式：未选中为半透明矩形，选中为斜切红色渐变形状 -->
+        <Style x:Key="PresetAngleButtonStyle" TargetType="RadioButton">
+            <Setter Property="Width" Value="80"/>
+            <Setter Property="Height" Value="35"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#EEEEEE"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Width="80" Height="35" Background="Transparent">
+                            <!-- 未选中：80 × 35 矩形 -->
+                            <Rectangle x:Name="IdleRect" Fill="#33EEEEEE"/>
+                            <!-- 选中：斜切形状（左上、右下 6px 斜切）+ 红色渐变 -->
+                            <Path x:Name="SelectedShape" Visibility="Collapsed" Stretch="Fill"
+                                  Data="M6 0H80V29L74 35H0V6L6 0Z">
+                                <Path.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#C60E0E" Offset="0"/>
+                                        <GradientStop Color="#600707" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Path.Fill>
+                            </Path>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              TextElement.FontFamily="{StaticResource OrbitronFont}"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="IdleRect" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="SelectedShape" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 限位力度选项样式：未选中为半透明矩形，选中为斜切红色渐变形状 -->
+        <Style x:Key="LimitStrengthOptionStyle" TargetType="RadioButton">
+            <Setter Property="Width" Value="100"/>
+            <Setter Property="Height" Value="35"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#EEEEEE"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Width="100" Height="35" Background="Transparent">
+                            <!-- 未选中：100 × 35 矩形 -->
+                            <Rectangle x:Name="IdleRect" Fill="#33EEEEEE"/>
+                            <!-- 选中：斜切形状（左上、右下 6px 斜切）+ 红色渐变 -->
+                            <Path x:Name="SelectedShape" Visibility="Collapsed" Stretch="Fill"
+                                  Data="M6 0H100V29L94 35H0V6L6 0Z">
+                                <Path.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#C60E0E" Offset="0"/>
+                                        <GradientStop Color="#600707" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Path.Fill>
+                            </Path>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="IdleRect" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="SelectedShape" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 参数面板背景：从左到右的渐变 -->
+        <LinearGradientBrush x:Key="PanelBackgroundGradient" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#33607079" Offset="0"/>
+            <GradientStop Color="#333F4A50" Offset="0.44"/>
+            <GradientStop Color="#33282D30" Offset="1"/>
+        </LinearGradientBrush>
+
+        <!-- 档位化滑动条（力反馈平滑度 / 扭矩变化率）：分段斜切轨道 + 红色三角滑块 -->
+        <Style x:Key="SteppedSliderStyle" TargetType="Slider">
+            <Setter Property="Width" Value="328"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="IsSnapToTickEnabled" Value="True"/>
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="10"/>
+            <Setter Property="TickFrequency" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Canvas Width="328" Height="26" Background="Transparent">
+                            <!-- 轨道（白色）：左侧圆角头 + 8 段长块 + 9 个小平行四边形 + 右侧圆角头 -->
+                            <Canvas Canvas.Left="0" Canvas.Top="0" Width="328" Height="5">
+                                <Path Fill="#EEEEEE" Data="M0 2.5C0 1.11929 1.11929 0 2.5 0H29.7281L26.7553 5H2.5C1.11929 5 0 3.88071 0 2.5Z"/>
+                                <Path Fill="#EEEEEE" Data="M31.7099 0H33.6917L30.7189 5H28.7371L31.7099 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M35.6737 0H62.429L59.4562 5H32.7009L35.6737 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M64.4108 0H66.3927L63.4199 5H61.438L64.4108 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M68.3747 0H95.13L92.1571 5H65.4019L68.3747 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M97.1117 0H99.0936L96.1208 5H94.1389L97.1117 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M101.076 0H128.822L125.849 5H98.1028L101.076 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M130.804 0H132.785L129.813 5H127.831L130.804 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M134.767 0H162.513L159.541 5H131.794L134.767 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M164.496 0H166.477L163.505 5H161.523L164.496 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M168.459 0H196.205L193.233 5H165.486L168.459 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M198.187 0H200.169L197.196 5H195.215L198.187 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M202.151 0H229.897L226.924 5H199.178L202.151 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M231.879 0H233.861L230.888 5H228.906L231.879 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M235.843 0H262.598L259.625 5H232.87L235.843 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M264.58 0H266.562L263.589 5H261.607L264.58 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M268.544 0H295.299L292.326 5H265.571L268.544 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M297.281 0H299.263L296.29 5H294.308L297.281 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M301.245 0H325.5C326.881 0 328 1.11929 328 2.5C328 3.88071 326.881 5 325.5 5H298.272L301.245 0Z"/>
+                            </Canvas>
+
+                            <!-- 进度（红色渐变）：按档位显示，Tag 为起始档位 -->
+                            <Canvas x:Name="SteppedProgressCanvas" Canvas.Left="0" Canvas.Top="0" Width="328" Height="5"
+                                    IsHitTestVisible="False">
+                                <Path Tag="1" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M0 2.5C0 1.11929 1.11929 0 2.5 0H29.7281L26.7553 5H2.5C1.11929 5 0 3.88071 0 2.5Z"/>
+                                <Path Tag="1" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M31.7099 0H33.6917L30.7189 5H28.7371L31.7099 0Z"/>
+                                <Path Tag="2" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M35.6737 0H62.429L59.4562 5H32.7009L35.6737 0Z"/>
+                                <Path Tag="2" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M64.4108 0H66.3927L63.4199 5H61.438L64.4108 0Z"/>
+                                <Path Tag="3" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M68.3747 0H95.13L92.1571 5H65.4019L68.3747 0Z"/>
+                                <Path Tag="3" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M97.1117 0H99.0936L96.1208 5H94.1389L97.1117 0Z"/>
+                                <Path Tag="4" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M101.076 0H128.822L125.849 5H98.1028L101.076 0Z"/>
+                                <Path Tag="4" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M130.804 0H132.785L129.813 5H127.831L130.804 0Z"/>
+                                <Path Tag="5" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M134.767 0H162.513L159.541 5H131.794L134.767 0Z"/>
+                                <Path Tag="5" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M164.496 0H166.477L163.505 5H161.523L164.496 0Z"/>
+                                <Path Tag="6" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M168.459 0H196.205L193.233 5H165.486L168.459 0Z"/>
+                                <Path Tag="6" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M198.187 0H200.169L197.196 5H195.215L198.187 0Z"/>
+                                <Path Tag="7" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M202.151 0H229.897L226.924 5H199.178L202.151 0Z"/>
+                                <Path Tag="7" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M231.879 0H233.861L230.888 5H228.906L231.879 0Z"/>
+                                <Path Tag="8" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M235.843 0H262.598L259.625 5H232.87L235.843 0Z"/>
+                                <Path Tag="8" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M264.58 0H266.562L263.589 5H261.607L264.58 0Z"/>
+                                <Path Tag="9" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M268.544 0H295.299L292.326 5H265.571L268.544 0Z"/>
+                                <Path Tag="9" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M297.281 0H299.263L296.29 5H294.308L297.281 0Z"/>
+                                <Path Tag="10" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M301.245 0H325.5C326.881 0 328 1.11929 328 2.5C328 3.88071 326.881 5 325.5 5H298.272L301.245 0Z"/>
+                            </Canvas>
+
+                            <!-- 滑块（大三角描边 + 内部实心小三角），位于轨道下方 3px，位置由代码按档位设置 -->
+                            <Canvas x:Name="SteppedThumb" Width="20" Height="18" Canvas.Left="134" Canvas.Top="8"
+                                    IsHitTestVisible="False">
+                                <Path Stroke="#C60E0E" StrokeThickness="2" Data="M0 18H20L10 0L0 18Z">
+                                    <Path.Clip>
+                                        <PathGeometry Figures="M0 18H20L10 0L0 18Z"/>
+                                    </Path.Clip>
+                                </Path>
+                                <Path Fill="#C60E0E" Data="M4 16L10 4L16 16H4Z"/>
+                            </Canvas>
+                        </Canvas>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 档位化滑动条（换挡震动）：0-5 档，339×26 轨道 + 红色三角滑块 -->
+        <Style x:Key="TelemetrySteppedSliderStyle" TargetType="Slider">
+            <Setter Property="Width" Value="339"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="IsSnapToTickEnabled" Value="True"/>
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="5"/>
+            <Setter Property="TickFrequency" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Canvas Width="339" Height="26" Background="Transparent">
+                            <!-- 轨道（白色）：左圆角头 + 4 段长块 + 4 个小平行四边形 + 右圆角头 -->
+                            <Canvas Canvas.Left="0" Canvas.Top="0" Width="339" Height="5">
+                                <Path Fill="#EEEEEE" Data="M10 2.5C10 1.11929 11.1193 0 12.5 0H73L70 5H12.5C11.1193 5 10 3.88071 10 2.5Z"/>
+                                <Path Fill="#EEEEEE" Data="M79 0H139L136 5H76L79 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M145 0H205L202 5H142L145 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M75 0H77L74 5H72L75 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M141 0H143L140 5H138L141 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M211 0H271L268 5H208L211 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M207 0H209L206 5H204L207 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M277 0H336.5C337.881 0 339 1.11929 339 2.5C339 3.88071 337.881 5 336.5 5H274L277 0Z"/>
+                                <Path Fill="#EEEEEE" Data="M273 0H275L272 5H270L273 0Z"/>
+                            </Canvas>
+
+                            <!-- 进度（红色渐变）：按档位显示，Tag 为起始档位 -->
+                            <Canvas x:Name="SteppedProgressCanvas" Canvas.Left="0" Canvas.Top="0" Width="339" Height="5"
+                                    IsHitTestVisible="False">
+                                <Path Tag="1" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M10 2.5C10 1.11929 11.1193 0 12.5 0H73L70 5H12.5C11.1193 5 10 3.88071 10 2.5Z"/>
+                                <Path Tag="1" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M75 0H77L74 5H72L75 0Z"/>
+                                <Path Tag="2" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M79 0H139L136 5H76L79 0Z"/>
+                                <Path Tag="2" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M141 0H143L140 5H138L141 0Z"/>
+                                <Path Tag="3" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M145 0H205L202 5H142L145 0Z"/>
+                                <Path Tag="3" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M207 0H209L206 5H204L207 0Z"/>
+                                <Path Tag="4" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M211 0H271L268 5H208L211 0Z"/>
+                                <Path Tag="4" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M273 0H275L272 5H270L273 0Z"/>
+                                <Path Tag="5" Fill="#C60E0E" StrokeThickness="0.4" Visibility="Collapsed" Data="M277 0H336.5C337.881 0 339 1.11929 339 2.5C339 3.88071 337.881 5 336.5 5H274L277 0Z"/>
+                            </Canvas>
+
+                            <!-- 滑块（大三角描边 + 内部实心小三角），位置由代码按档位设置 -->
+                            <Canvas x:Name="SteppedThumb" Width="20" Height="26" Canvas.Left="0" Canvas.Top="0"
+                                    IsHitTestVisible="False">
+                                <Path Stroke="#C60E0E" StrokeThickness="2" Data="M0 26H20L10 8L0 26Z">
+                                    <Path.Clip>
+                                        <PathGeometry Figures="M0 26H20L10 8L0 26Z"/>
+                                    </Path.Clip>
+                                </Path>
+                                <Path Fill="#C60E0E" Data="M4 24L10 12L16 24H4Z"/>
+                            </Canvas>
+                        </Canvas>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 参数说明提示框：悬停问号图标时显示 -->
+        <Style x:Key="ParamHintToolTipStyle" TargetType="ToolTip">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="HasDropShadow" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Width="224" Height="46" Background="#1F1F1F"
+                                BorderBrush="#C60E0E" BorderThickness="1">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="4"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Path Grid.Column="0" VerticalAlignment="Center"
+                                      Data="M0 0L4 3.99956V23.9996L0 27.9996V0Z" Fill="#C60E0E"/>
+                                <TextBlock Grid.Column="1" Text="{TemplateBinding Content}"
+                                           Margin="7,0,9,0" VerticalAlignment="Center"
+                                           FontSize="12" LineHeight="18" TextWrapping="Wrap"
+                                           Foreground="#EEEEEE"/>
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 共用提示框实例：文本取自问号图标自身的 Tag，未设置 Tag 时不显示 -->
+        <ToolTip x:Key="ParamHintToolTip" Style="{StaticResource ParamHintToolTipStyle}"
+                 Content="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}"/>
+
+        <!-- 参数标签右侧的提示图标（圆形问号） -->
+        <Style x:Key="ParamHintIconStyle" TargetType="ContentControl">
+            <Setter Property="Margin" Value="10,0,0,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="ToolTip" Value="{StaticResource ParamHintToolTip}"/>
+            <Setter Property="ToolTipService.Placement" Value="Right"/>
+            <Setter Property="ToolTipService.HorizontalOffset" Value="6"/>
+            <Setter Property="ToolTipService.VerticalOffset" Value="-15"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="200"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContentControl">
+                        <Viewbox Width="17" Height="17">
+                            <Canvas Width="17" Height="17" Background="Transparent">
+                                <Path Data="M15.6499 8.15039C15.6499 12.2925 12.292 15.6504 8.1499 15.6504C4.00777 15.6504 0.649902 12.2925 0.649902 8.15039C0.649902 4.00826 4.00777 0.650391 8.1499 0.650391C12.292 0.650391 15.6499 4.00826 15.6499 8.15039Z"
+                                      Stroke="#EEEEEE" StrokeThickness="1.3"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                <Path Data="M6.41943 6.42022C6.41943 6.07791 6.52094 5.74328 6.71112 5.45866C6.9013 5.17404 7.17161 4.9522 7.48787 4.8212C7.80412 4.6902 8.15212 4.65593 8.48786 4.72271C8.8236 4.78949 9.13199 4.95433 9.37404 5.19638C9.61609 5.43844 9.78093 5.74683 9.84772 6.08257C9.9145 6.4183 9.88022 6.7663 9.74923 7.08256C9.61823 7.39882 9.39639 7.66913 9.11177 7.85931C8.82714 8.04948 8.49252 8.15099 8.1502 8.15099V9.30484"
+                                      Stroke="#EEEEEE" StrokeThickness="1.3"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                <Path Data="M8.1493 12.1883C7.98999 12.1883 7.86084 12.0591 7.86084 11.8998C7.86084 11.7405 7.98999 11.6113 8.1493 11.6113"
+                                      Stroke="#EEEEEE" StrokeThickness="1.3"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                <Path Data="M8.1499 12.1883C8.30922 12.1883 8.43836 12.0591 8.43836 11.8998C8.43836 11.7405 8.30922 11.6113 8.1499 11.6113"
+                                      Stroke="#EEEEEE" StrokeThickness="1.3"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                            </Canvas>
+                        </Viewbox>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <!-- 没有填写说明文本时不弹出空提示框 -->
+                <Trigger Property="Tag" Value="{x:Null}">
+                    <Setter Property="ToolTip" Value="{x:Null}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 参数标签左侧的编辑图标（铅笔） -->
+        <Style x:Key="ParamEditIconStyle" TargetType="ContentControl">
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContentControl">
+                        <Viewbox Width="17" Height="17">
+                            <Canvas Width="17" Height="17">
+                                <Path Data="M0.649902 15.6504H13.3366M7.56989 11.6137L4.1099 12.2365L4.68656 8.7304L12.4485 0.991544C12.5557 0.883444 12.6833 0.797643 12.8238 0.73909C12.9644 0.680537 13.1151 0.650391 13.2674 0.650391C13.4196 0.650391 13.5704 0.680537 13.7109 0.73909C13.8514 0.797643 13.979 0.883444 14.0862 0.991544L15.3087 2.21408C15.4168 2.32129 15.5026 2.44885 15.5612 2.5894C15.6198 2.72994 15.6499 2.88069 15.6499 3.03294C15.6499 3.18519 15.6198 3.33594 15.5612 3.47649C15.5026 3.61703 15.4168 3.74459 15.3087 3.85181L7.56989 11.6137Z"
+                                      Stroke="#EEEEEE" StrokeThickness="1.3"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                            </Canvas>
+                        </Viewbox>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 栏目小标题模板（红色斜条 + 标题） -->
+        <ControlTemplate x:Key="SectionHeaderTemplate" TargetType="ContentControl">
+            <StackPanel Orientation="Horizontal">
+                <Viewbox Width="8" Height="26" Margin="0,0,10,0">
+                    <Grid Width="8" Height="26" Opacity="0.9">
+                        <Grid.Effect>
+                            <DropShadowEffect ShadowDepth="0" BlurRadius="5" Color="#C60E0E" Opacity="0.4"/>
+                        </Grid.Effect>
+                        <Path Data="M0 2L2 0H4L0 4V2Z M8 0H6L0 6V26H5L8 23V0Z">
+                            <Path.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#C60E0E" Offset="0"/>
+                                    <GradientStop Color="#600707" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Path.Fill>
+                        </Path>
+                    </Grid>
+                </Viewbox>
+                <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="#EEEEEE"
+                                  TextElement.FontSize="18" TextElement.FontWeight="Bold"/>
+            </StackPanel>
+        </ControlTemplate>
     </UserControl.Resources>
 
     <Grid Margin="0">
@@ -328,20 +1302,1000 @@
             </Grid>
         </Grid>
 
-        <!-- 第三行：一般设置区 -->
-        <Grid Grid.Row="2" Width="246" Height="45" Margin="0,0,0,19" HorizontalAlignment="Left">
-            <Path Data="M15.068 1.5H236.476C237.802 1.50012 239.013 2.24907 239.606 3.43457L243.262 10.7471C243.692 11.6067 243.75 12.6056 243.422 13.5088L233.353 41.1963C232.85 42.5793 231.536 43.4999 230.064 43.5H8.65591C7.33044 43.4999 6.1189 42.7509 5.52603 41.5654L1.86978 34.2529C1.43998 33.3933 1.38216 32.3944 1.7106 31.4912L11.779 3.80371C12.282 2.4207 13.5964 1.50008 15.068 1.5Z">
-                <Path.Fill>
-                    <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                        <GradientStop Color="#C60E0E" Offset="0"/>
-                        <GradientStop Color="#600707" Offset="1"/>
-                    </LinearGradientBrush>
-                </Path.Fill>
-            </Path>
-            <TextBlock Text="{lex:Loc BaseParam.Title}" FontSize="22" Foreground="#EEEEEE" FontWeight="Bold" FontStyle="Italic" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <!-- 第三行：选项卡 -->
+        <Grid Grid.Row="2" Margin="0,0,0,19">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                <RadioButton x:Name="BasicTab" GroupName="BaseSectionTabs"
+                             Content="{lex:Loc BaseParam.BasicSettings}"
+                             Style="{StaticResource SectionTabStyle}" IsChecked="True"
+                             Margin="0,0,-5,0"
+                             Checked="SectionTab_Checked"/>
+                <RadioButton x:Name="AdvancedTab" GroupName="BaseSectionTabs"
+                             Content="{lex:Loc BaseParam.AdvancedSettings}"
+                             Style="{StaticResource SectionTabMidStyle}"
+                             Margin="0,0,-8,0"
+                             Checked="SectionTab_Checked"/>
+                <RadioButton x:Name="ScreenTab" GroupName="BaseSectionTabs"
+                             Content="{lex:Loc BaseParam.ScreenSettings}"
+                             Style="{StaticResource SectionTabMidStyle}"
+                             Margin="3,0,-8,0"
+                             Checked="SectionTab_Checked"/>
+                <RadioButton x:Name="OtherTab" GroupName="BaseSectionTabs"
+                             Content="{lex:Loc BaseParam.OtherSettings}"
+                             Style="{StaticResource SectionTabStyle2}"
+                             Margin="3,0,-8,0"
+                             Checked="SectionTab_Checked"/>
+            </StackPanel>
         </Grid>
 
-        <!-- 第四行：基座参数调节区（占位，后续实现） -->
-        <Grid Grid.Row="3"/>
+        <!-- 第四行：内容区：左列固定为设备状态，右列为四个选项卡共用的参数面板 -->
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="421"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ═══════════════════ 左列：设备状态与操作（固定显示，不属于任何选项卡） ═══════════════════ -->
+            <!-- TODO: 基座温度 / 风扇转速 / 实际转向角 为设备实时数据，待接入协议后刷新 -->
+                <Grid Grid.Column="0" Margin="0,0,20,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- 第一行：基座温度 / 风扇转速（图标 + 数值同行显示） -->
+                    <Grid Grid.Row="0" Margin="0,0,0,20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- 温度计图标 -->
+                            <Viewbox Width="10" Height="22" Margin="0,0,10,0" VerticalAlignment="Center">
+                                <Canvas Width="10" Height="22">
+                                    <Path Data="M2.65476 9.32227H6.46429V15.0366H2.65476V9.32227Z" Fill="#C60E0E"/>
+                                    <Path Data="M8.36905 16.9413C8.36905 19.0453 6.66347 20.7508 4.55952 20.7508C2.45558 20.7508 0.75 19.0453 0.75 16.9413C0.75 14.8374 2.45558 13.1318 4.55952 13.1318C6.66347 13.1318 8.36905 14.8374 8.36905 16.9413Z" Fill="#C60E0E"/>
+                                    <Path Data="M6.84524 13.8269V3.05769C6.84524 2.44565 6.60442 1.85868 6.17577 1.42591C5.74711 0.993131 5.16573 0.75 4.55952 0.75V0.75C3.95331 0.75 3.37193 0.993131 2.94328 1.42591C2.51463 1.85868 2.27381 2.44565 2.27381 3.05769V13.8269C1.63417 14.3113 1.16168 14.9865 0.923282 15.757C0.684881 16.5276 0.692651 17.3543 0.945492 18.1201C1.19833 18.8859 1.68343 19.552 2.33206 20.024C2.98069 20.496 3.75997 20.75 4.55952 20.75C5.35908 20.75 6.13836 20.496 6.78699 20.024C7.43562 19.552 7.92071 18.8859 8.17356 18.1201C8.4264 17.3543 8.43417 16.5276 8.19577 15.757C7.95737 14.9865 7.48488 14.3113 6.84524 13.8269Z"
+                                          Stroke="#EEEEEE" StrokeThickness="1.5"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock x:Name="BaseTemperatureText" Text="--" FontSize="22" FontWeight="Bold"
+                                       Foreground="#EEEEEE" FontFamily="{StaticResource OrbitronFont}" VerticalAlignment="Center"/>
+                            <TextBlock Text="℃" FontSize="22" Foreground="#EEEEEE" FontWeight="Bold" FontFamily="{StaticResource OrbitronFont}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="20,0,0,0">
+                            <!-- 风扇图标 -->
+                            <Viewbox Width="22" Height="22" Margin="0,0,10,0" VerticalAlignment="Center">
+                                <Canvas Width="22" Height="22">
+                                    <Path Data="M15.8828 7L13.3828 8L12.3828 8.5L13.3828 9.5L15.3828 11.5L16.8828 14L19.8828 15L20.8828 14L21.3828 9.5L18.8828 7.5L15.8828 7Z" Fill="#179548"/>
+                                    <Path Data="M15.3828 15.5L14.3828 13L13.8828 12L12.8828 13L10.8828 15L8.38281 16.5L7.38281 19.5L8.38281 20.5L12.8828 21L14.8828 18.5L15.3828 15.5Z" Fill="#179548"/>
+                                    <Path Data="M5.88281 15L8.38281 14L9.38281 13.5L8.38281 12.5L6.38281 10.5L4.88281 8L1.88281 7L0.882812 8L0.382812 12.5L2.88281 14.5L5.88281 15Z" Fill="#179548"/>
+                                    <Path Data="M6.88281 6.5L7.38281 9L8.38281 10L8.88281 9L10.8828 7L13.3828 5.5L14.3828 2.5L13.3828 1.5L8.88281 1L6.88281 3.5V6.5Z" Fill="#179548"/>
+                                    <Path Data="M8.48306 8.58385C8.57148 8.49603 9.3962 7.61791 9.70704 7.3161C10.3515 6.69025 10.9827 6.19988 11.704 5.81185C12.5793 5.34114 13.3801 4.42338 13.838 3.42348C14.0317 3.00062 14.1387 2.61122 14.1522 2.33801C13.456 1.84768 12.3897 1.495 11.3516 1.43738C10.1858 1.37262 9.26525 1.67608 8.77094 2.26926C8.17199 2.98802 7.81688 4.35298 7.84832 5.85296C7.87238 7.00201 8.12662 8.03546 8.45685 8.60975C8.46546 8.60131 8.47417 8.5927 8.48306 8.58385ZM7.67319 1.35447C9.43346 -0.75785 13.412 -0.116916 15.2372 1.35447C16.2699 2.1869 14.89 5.72083 12.3809 7.07034C9.87186 8.41986 9.00057 11.2557 7.67319 9.92828C6.14263 8.39772 5.86103 3.52903 7.67319 1.35447ZM13.4161 8.48306C13.504 8.57148 14.3821 9.3962 14.6839 9.70704C15.3098 10.3515 15.8001 10.9827 16.1881 11.704C16.6589 12.5793 17.5766 13.3801 18.5765 13.838C18.9994 14.0317 19.3888 14.1387 19.662 14.1522C20.1523 13.456 20.505 12.3897 20.5626 11.3516C20.6274 10.1858 20.3239 9.26525 19.7307 8.77094C19.012 8.17199 17.647 7.81688 16.147 7.84832C14.998 7.87238 13.9645 8.12662 13.3903 8.45685C13.3987 8.46546 13.4073 8.47417 13.4161 8.48306ZM20.6455 7.67319C22.7578 9.43346 22.1169 13.412 20.6455 15.2372C19.8131 16.2699 16.2792 14.89 14.9297 12.3809C13.5801 9.87186 10.7443 9.00057 12.0717 7.67319C13.6023 6.14263 18.471 5.86103 20.6455 7.67319ZM13.5169 13.4161C13.4285 13.504 12.6038 14.3821 12.293 14.6839C11.6485 15.3098 11.0173 15.8001 10.296 16.1881C9.42072 16.6589 8.61988 17.5766 8.16196 18.5765C7.96831 18.9994 7.86133 19.3888 7.84777 19.662C8.54398 20.1523 9.61029 20.505 10.6484 20.5626C11.8142 20.6274 12.7347 20.3239 13.2291 19.7307C13.828 19.012 14.1831 17.647 14.1517 16.147C14.1276 14.998 13.8734 13.9645 13.5432 13.3903C13.5345 13.3987 13.5258 13.4073 13.5169 13.4161ZM14.3268 20.6455C12.5665 22.7578 8.58802 22.1169 6.76276 20.6455C5.73013 19.8131 7.10999 16.2792 9.61909 14.9297C12.1281 13.5801 12.9994 10.7443 14.3268 12.0717C15.8574 13.6023 16.139 18.471 14.3268 20.6455ZM8.5839 13.5169C8.49603 13.4285 7.61791 12.6038 7.31605 12.293C6.69025 11.6485 6.19988 11.0173 5.81185 10.296C5.34114 9.42072 4.42338 8.61988 3.42348 8.16196C3.00062 7.96831 2.61122 7.86133 2.33801 7.84777C1.84768 8.54398 1.495 9.61029 1.43738 10.6484C1.37262 11.8142 1.67608 12.7347 2.26926 13.2291C2.98802 13.828 4.35298 14.1831 5.85296 14.1517C7.00201 14.1276 8.03546 13.8734 8.60975 13.5432C8.60114 13.5344 8.59255 13.5257 8.5839 13.5169ZM1.35447 14.3268C-0.75785 12.5665 -0.116916 8.58802 1.35447 6.76276C2.1869 5.73013 5.72083 7.10999 7.07034 9.61909C8.41986 12.1281 11.2557 12.9994 9.92828 14.3268C8.39772 15.8574 3.52903 16.139 1.35447 14.3268Z" Fill="#EEEEEE"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock x:Name="FanSpeedText" Text="--" FontSize="28" FontWeight="Bold"
+                                       Foreground="#EEEEEE" FontFamily="{StaticResource OrbitronFont}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 第二行：基座图片 -->
+                    <Grid Grid.Row="1" Margin="0,0,0,20">
+   
+                        <Image Source="/Assets/neox-base.png" Width="290" Height="360" Stretch="Uniform"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <!-- 第三行：基座实际转向角（数值居中 + 角度显示条） -->
+                    <StackPanel Grid.Row="2" Margin="0,0,0,20">
+                        <!-- 实际转向角度数（居中显示） -->
+                        <TextBlock x:Name="ActualAngleText" Text="--" FontSize="30" FontWeight="Bold"
+                                   Foreground="#EEEEEE" HorizontalAlignment="Center"
+                                   FontFamily="{StaticResource OrbitronFont}"/>
+
+                        <!-- 角度显示条：SVG 原始图形（380 × 5，轨道 + 实际角度进度） -->
+                        <Grid x:Name="AngleBarRoot" Width="380" Height="5" Margin="0,20,0,0">
+                            <Canvas Width="380" Height="5">
+                                <!-- 轨道（白色）：左侧主轨道 + 中间三段斜块 + 右侧主轨道 -->
+                                <Path Data="M0 2.5C0 1.11929 1.11929 0 2.5 0H181L178 5H2.5C1.11929 5 0 3.88071 0 2.5Z" Fill="#EEEEEE"/>
+                                <Path Data="M190 0H193L190 5H187L190 0Z" Fill="#EEEEEE"/>
+                                <Path Data="M196 0H199L196 5H193L196 0Z" Fill="#EEEEEE"/>
+                                <Path Data="M184 0H187L184 5H181L184 0Z" Fill="#EEEEEE"/>
+                                <Path Data="M202 0H377.5C378.881 0 380 1.11929 380 2.5C380 3.88071 378.881 5 377.5 5H199L202 0Z" Fill="#EEEEEE"/>
+
+                                <!-- 实际转向角进度（红色，始终包含中间三段斜块；左右延伸段按角度动态生成） -->
+                                <!-- 同色描边覆盖路径边缘的抗锯齿，避免底层白色轨道透出一圈白边 -->
+                                <Path x:Name="AngleProgressRightPath" Data="M0,0" Visibility="Collapsed"
+                                      Fill="{StaticResource AngleDisplayGradient}"
+                                      Stroke="{StaticResource AngleDisplayGradient}" StrokeThickness="0.4"/>
+                                <Path x:Name="AngleProgressLeftPath" Data="M0,0" Visibility="Collapsed"
+                                      Fill="{StaticResource AngleDisplayGradient}"
+                                      Stroke="{StaticResource AngleDisplayGradient}" StrokeThickness="0.4"/>
+                                <Path x:Name="AngleCenterSlant1" Data="M190 0H193L190 5H187L190 0Z"
+                                      Fill="{StaticResource AngleDisplayGradient}"
+                                      Stroke="{StaticResource AngleDisplayGradient}" StrokeThickness="0.4"/>
+                                <Path x:Name="AngleCenterSlant2" Data="M196 0H199L196 5H193L196 0Z"
+                                      Fill="{StaticResource AngleDisplayGradient}"
+                                      Stroke="{StaticResource AngleDisplayGradient}" StrokeThickness="0.4"/>
+                                <Path x:Name="AngleCenterSlant3" Data="M184 0H187L184 5H181L184 0Z"
+                                      Fill="{StaticResource AngleDisplayGradient}"
+                                      Stroke="{StaticResource AngleDisplayGradient}" StrokeThickness="0.4"/>
+                            </Canvas>
+                        </Grid>
+
+                        <!-- 刻度：左最大转向角 / 0° / 右最大转向角 -->
+                        <Grid Margin="0,3,0,0">
+                            <TextBlock x:Name="AngleMinText" Text="450°" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                       HorizontalAlignment="Left" FontFamily="{StaticResource OrbitronFont}"/>
+                            <TextBlock Text="0°" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                       HorizontalAlignment="Center" FontFamily="{StaticResource OrbitronFont}"/>
+                            <TextBlock x:Name="AngleMaxText" Text="450°" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                       HorizontalAlignment="Right" FontFamily="{StaticResource OrbitronFont}"/>
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- 第四行：对中（图标 + 文本） -->
+                    <Button Grid.Row="3" Style="{StaticResource CenterButtonStyle}"
+                            HorizontalAlignment="Center" Margin="0,0,0,20"
+                            Click="CenterBaseButton_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="15" Height="17" Margin="0,0,10,0" VerticalAlignment="Center">
+                                <Canvas Width="15" Height="17">
+                                    <Path Data="M9.30763 0H7.1499H4.99217C4.61264 0 4.37149 0.406239 4.55323 0.739426L6.71095 4.69526C6.90046 5.04269 7.39934 5.04269 7.58885 4.69526L9.74658 0.739426C9.92832 0.406239 9.68716 0 9.30763 0Z"
+                                          Fill="#EEEEEE"/>
+                                    <Path Data="M3.90064 3.86719C2.66156 4.58257 1.69316 5.68682 1.14563 7.00867C0.816315 7.80371 0.650319 8.65074 0.650882 9.50031M0.650882 9.50031C0.651256 10.0633 0.724764 10.6273 0.872348 11.1781C1.24266 12.5601 2.05864 13.7813 3.19374 14.6523C4.32858 15.5231 5.71899 15.9952 7.14941 15.9954M0.650882 9.50031H3.68301M0.650882 9.50031H0.649902M7.14941 15.9954C7.14974 15.9954 7.15006 15.9954 7.15039 15.9954C8.58116 15.9954 9.97194 15.5233 11.107 14.6523C12.2421 13.7813 13.0581 12.5601 13.4284 11.1781C13.7987 9.79611 13.7027 8.33053 13.1552 7.00867C12.6076 5.68682 11.6392 4.58257 10.4001 3.86719M7.14941 15.9954V12.9667M7.14941 15.9954V15.9998M10.6158 9.50031H13.6489"
+                                          Stroke="#EEEEEE" StrokeThickness="1.2999"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    <Ellipse Canvas.Left="3.6499" Canvas.Top="6" Width="7" Height="7" Fill="#EEEEEE"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="{lex:Loc BaseParam.CenterWheel}" FontSize="18" FontWeight="Bold"
+                                       Foreground="#EEEEEE" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <!-- 第五行：安全模式 / 高扭矩模式（二选一） -->
+                    <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,0,0,10">
+                        <RadioButton x:Name="SafeModeToggle" GroupName="BaseWorkMode"
+                                     Style="{StaticResource WorkModeOptionStyle}" IsChecked="True"
+                                     Checked="SafeModeToggle_Checked">
+                            <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Top">
+                                <!-- 盾牌 + 勾 图标 -->
+                                <Viewbox Width="22" Height="22" HorizontalAlignment="Center">
+                                    <Canvas Width="22" Height="22">
+                                        <Path Data="M11.3038 20.6468C10.9474 20.7844 10.5526 20.7844 10.1962 20.6468V20.6468C7.41503 19.5791 5.02323 17.6927 3.33669 15.2369C1.65015 12.7812 0.748206 9.87154 0.75001 6.89236V2.87679C0.749166 2.70832 0.802565 2.54405 0.902308 2.40828C1.00205 2.27251 1.14284 2.17246 1.30386 2.12291C7.46827 0.292365 14.0317 0.292365 20.1961 2.12291C20.3572 2.17246 20.4979 2.27251 20.5977 2.40828C20.6974 2.54405 20.7508 2.70832 20.75 2.87679V6.89236C20.7518 9.87154 19.8499 12.7812 18.1633 15.2369C16.4768 17.6927 14.085 19.5791 11.3038 20.6468V20.6468Z"
+                                              Stroke="#179548" StrokeThickness="1.5"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                        <Path Data="M6.75 12.9506L9.075 14.5924C9.15758 14.6576 9.25429 14.7045 9.35807 14.7294C9.46186 14.7543 9.57013 14.7567 9.675 14.7364C9.78088 14.7173 9.88123 14.6766 9.96924 14.6169C10.0572 14.5573 10.1308 14.4801 10.185 14.3907L15.75 5.75"
+                                              Stroke="#179548" StrokeThickness="1.5"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="{lex:Loc BaseParam.SafeMode}" FontSize="16" FontWeight="Regular"
+                                           Foreground="#EEEEEE" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                            </StackPanel>
+                        </RadioButton>
+
+                        <RadioButton x:Name="HighTorqueToggle" GroupName="BaseWorkMode"
+                                     Style="{StaticResource WorkModeOptionStyle}"
+                                     Checked="HighTorqueToggle_Checked">
+                            <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Top">
+                                <!-- 扭矩 图标 -->
+                                <Viewbox Width="20" Height="20" HorizontalAlignment="Center">
+                                    <Canvas Width="20" Height="20">
+                                        <Path Data="M16.6406 0.0582084C17.3932 -0.0183043 18.0048 -0.0238051 18.6049 0.06821L18.768 0.0962147L18.859 0.114218C19.5071 0.254241 19.8016 0.568793 19.9091 1.25091C19.9767 1.66897 20.0092 1.98703 20.0022 2.31108L19.9857 2.72165L19.9751 2.89268L19.9546 3.29774H19.9436L19.9411 3.33275C19.8256 4.55245 19.5546 5.76165 19.1345 6.96835L19.026 7.2699L18.912 7.57095C18.1779 9.45526 17.1397 11.0755 15.7715 12.4253L15.5609 12.6278L15.6839 13.9145C15.8395 15.4172 15.2789 16.695 14.0647 17.5621L13.7111 17.8121L13.3731 18.0462L12.92 18.3527L12.2819 18.7738L10.8926 19.6754C9.65745 20.4756 8.07718 19.719 7.93766 18.2517C7.88265 17.6476 7.83214 17.043 7.78614 16.4389L7.74113 15.8098L7.5971 15.7803C6.46342 15.5333 5.53926 14.9367 4.86815 14L4.77814 13.87L4.69513 13.742C4.46208 13.3694 4.28674 12.9638 4.17504 12.5388L4.12953 12.3527L4.10253 12.2247L3.66996 12.2007L3.19538 12.1717L2.7203 12.1412L1.77014 12.0757C0.328904 11.9672 -0.437222 10.4484 0.262393 9.19722L0.307901 9.11921L0.614951 8.63112L1.22655 7.68547L2.21022 6.14621C2.98334 4.94652 4.13853 4.28991 5.55027 4.27741L5.72179 4.27841L5.88932 4.28291L6.06035 4.29191L6.24188 4.30591L6.3384 4.31441L6.54843 4.33641L6.78747 4.36392L7.29255 4.42593L7.42258 4.28991C8.7638 2.91468 10.3891 1.87351 12.3019 1.11938L12.5644 1.01887L12.8195 0.925352C14.0533 0.48243 15.3364 0.191243 16.6406 0.0582084ZM18.0878 1.837C17.7258 1.8045 17.3232 1.817 16.8251 1.86751C15.6674 1.9857 14.5283 2.24431 13.4331 2.63763C11.3937 3.36725 9.73696 4.42293 8.43224 5.87167C8.14119 6.19722 7.77363 6.30724 7.36957 6.26573L6.92799 6.21373L6.48292 6.15922L6.20037 6.12871L6.04035 6.11421L5.89532 6.10421L5.7608 6.09821L5.63028 6.09621H5.56427C4.77614 6.10321 4.18504 6.43826 3.73897 7.13088L2.75531 8.66963L2.1477 9.60979L1.85266 10.0799C1.78264 10.1929 1.81265 10.2549 1.90416 10.2619C2.84082 10.3294 3.77797 10.3884 4.71613 10.4379C5.29572 10.4689 5.7318 10.8145 5.82181 11.4106L5.83181 11.4936C5.87882 11.9957 6.00934 12.4152 6.23538 12.7748C6.70546 13.5234 7.36857 13.9355 8.28772 14.056L8.42774 14.0755C9.12036 14.1775 9.44791 14.5476 9.51992 15.2047L9.53592 15.4082C9.59593 16.3014 9.66745 17.1945 9.74846 18.0827C9.75846 18.1842 9.81097 18.2092 9.90349 18.1492L11.4322 17.156L12.0523 16.7445L12.4114 16.5004L12.836 16.2039L13.007 16.0824C13.6531 15.6213 13.9372 15.0187 13.8846 14.218L13.7591 12.8888L13.7291 12.5898C13.6846 12.1492 13.8291 11.7496 14.1652 11.4426C15.5104 10.2179 16.5156 8.71214 17.2172 6.91084C17.7728 5.48561 18.0923 4.07037 18.1684 2.64564L18.1804 2.36059L18.1839 2.24057V2.19556C18.1822 2.11338 18.1772 2.0313 18.1689 1.94952L18.1573 1.8445L18.0878 1.837ZM13.5371 3.53978C15.1359 3.56629 16.4551 4.93001 16.4376 6.53178C16.4341 6.92562 16.3525 7.31486 16.1977 7.677C16.0428 8.03914 15.8177 8.367 15.5354 8.64163C14.9663 9.19559 14.2012 9.50193 13.4071 9.49377C11.8133 9.48176 10.4291 8.09854 10.4616 6.51728C10.4966 4.80949 11.7998 3.56579 13.4301 3.53978H13.5376H13.5371ZM13.5071 5.35808C12.813 5.34658 12.2949 5.82716 12.2794 6.55478C12.2679 7.10987 12.829 7.67097 13.4236 7.67497C13.7383 7.67858 14.0416 7.55739 14.2672 7.33791C14.3774 7.2306 14.4652 7.10251 14.5255 6.96105C14.5859 6.81959 14.6176 6.66756 14.6188 6.51377C14.6253 5.90817 14.1027 5.36759 13.5071 5.35808Z"
+                                              Fill="#C60E0E"/>
+                                        <Path Data="M2.39905 13.7204C2.67809 13.7239 2.83312 13.8465 2.93314 14.1305C3.3257 15.2407 4.03932 16.0833 5.07549 16.6544C5.30505 16.7795 5.54519 16.8841 5.79311 16.967C6.24068 17.1185 6.3427 17.5506 6.01014 17.8841C5.51906 18.3767 5.02248 18.8638 4.5309 19.3579C4.36837 19.5204 4.18934 19.5964 3.96081 19.5129C3.72827 19.4269 3.61625 19.2559 3.60525 19.0168C3.59725 18.8658 3.60125 18.7143 3.59775 18.5622C3.59124 18.2832 3.58824 18.2812 3.3302 18.3667C2.77811 18.5467 2.22602 18.7323 1.67493 18.9128C1.5109 18.9668 1.34787 18.9893 1.18885 18.8998C0.956309 18.7673 0.867794 18.5327 0.96131 18.2437C1.14484 17.6801 1.33737 17.12 1.5254 16.5579C1.60692 16.3139 1.60192 16.3089 1.33587 16.3054C1.17585 16.3029 1.01582 16.3054 0.856293 16.2964C0.624254 16.2854 0.457727 16.1748 0.371212 15.9548C0.287699 15.7418 0.341207 15.5572 0.498233 15.3997C1.01082 14.8881 1.5264 14.3761 2.04149 13.8665C2.14351 13.7655 2.26503 13.7079 2.39905 13.7204Z"
+                                              Fill="#C60E0E"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="{lex:Loc BaseParam.HighTorqueMode}" FontSize="16" FontWeight="Regular"
+                                           Foreground="#EEEEEE" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
+                </Grid>
+
+            <!-- 右列：四个选项卡共用的参数面板（宽 781，高度随内容区自适应，左上 / 右下斜切角） -->
+            <Grid Grid.Column="1" Width="781" HorizontalAlignment="Left" VerticalAlignment="Stretch">
+                <Path Data="M0 15V709H766L781 694V0H15L0 15Z" Stretch="Fill"
+                      Fill="{StaticResource PanelBackgroundGradient}"
+                      Stroke="#33EEEEEE" StrokeThickness="1"/>
+
+                <!-- ═══════════════════ 基础设置 ═══════════════════ -->
+                <Grid x:Name="BasicContentPanel" Margin="20" Visibility="Visible">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1*"/>
+                        <ColumnDefinition Width="2"/>
+                        <ColumnDefinition Width="1*"/>
+                    </Grid.ColumnDefinitions>
+
+                        <!-- 左子列：转向角与机械手感 -->
+                        <Grid Grid.Column="0" Margin="0,0,19,0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- 第一行：转向角设置 -->
+                            <ContentControl Grid.Row="0" Content="{lex:Loc BaseParam.SteeringSettings}"
+                                            Template="{StaticResource SectionHeaderTemplate}" Margin="0,0,0,20"/>
+
+                            <!-- 第二行：最大转向角 -->
+                            <Grid Grid.Row="1" Margin="0,0,0,20">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{lex:Loc BaseParam.MaxAngle}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                        <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.MaxAngleHint}"/>
+                                    </StackPanel>
+                                    <!-- 最大转向角数值：底色块 + 左侧编辑图标，数值可直接输入 -->
+                                    <Border Height="24" Background="#33EEEEEE" Padding="4,0"
+                                            HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <ContentControl Style="{StaticResource ParamEditIconStyle}"/>
+                                            <TextBox x:Name="MaxAngleInput" Text="900" Width="55"
+                                                     FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                                     FontFamily="{StaticResource OrbitronFont}"
+                                                     Background="Transparent" BorderThickness="0" Padding="0"
+                                                     TextAlignment="Right" VerticalContentAlignment="Center"
+                                                     CaretBrush="#EEEEEE" SelectionBrush="#66C60E0E"
+                                                     MaxLength="4"
+                                                     KeyDown="MaxAngleInput_KeyDown"
+                                                     LostFocus="MaxAngleInput_LostFocus"/>
+                                            <TextBlock Text="°" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                                       VerticalAlignment="Center"
+                                                       FontFamily="{StaticResource OrbitronFont}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                                <!-- 步进统一 10°：拖动吸附、点击轨道、方向键均为 10° -->
+                                <Slider x:Name="MaxAngleSlider" Grid.Row="1" Margin="0,10,0,0"
+                                        Style="{StaticResource ParamSliderStyle}"
+                                        Minimum="90" Maximum="2520"
+                                        TickFrequency="10" LargeChange="10" SmallChange="10"
+                                        Value="900"
+                                        ValueChanged="MaxAngleSlider_ValueChanged"/>
+                                <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,20,0,0">
+                                    <RadioButton x:Name="AnglePreset360" Content="360°" Tag="360" GroupName="MaxAnglePreset"
+                                                 Style="{StaticResource PresetAngleButtonStyle}"
+                                                 Checked="AnglePreset_Checked" Margin="0,0,10,0"/>
+                                    <RadioButton x:Name="AnglePreset540" Content="540°" Tag="540" GroupName="MaxAnglePreset"
+                                                 Style="{StaticResource PresetAngleButtonStyle}"
+                                                 Checked="AnglePreset_Checked" Margin="0,0,10,0"/>
+                                    <RadioButton x:Name="AnglePreset900" Content="900°" Tag="900" GroupName="MaxAnglePreset"
+                                                 Style="{StaticResource PresetAngleButtonStyle}" IsChecked="True"
+                                                 Checked="AnglePreset_Checked" Margin="0,0,10,0"/>
+                                    <RadioButton x:Name="AnglePreset1080" Content="1080°" Tag="1080" GroupName="MaxAnglePreset"
+                                                 Style="{StaticResource PresetAngleButtonStyle}"
+                                                 Checked="AnglePreset_Checked"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- 第三行：硬锁限位角（上限随最大转向角变化） -->
+                            <Grid Grid.Row="2" Margin="0,0,0,20">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{lex:Loc BaseParam.MaxLimitAngle}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                        <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.MaxLimitAngleHint}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Value, ElementName=MaxLimitAngleSlider, StringFormat={}{0:F0}°}"
+                                               FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               FontFamily="{StaticResource OrbitronFont}"/>
+                                </Grid>
+                                <!-- 上限与数值由代码随最大转向角同步（见 UpdateMaxLimitAngleRange） -->
+                                <Slider x:Name="MaxLimitAngleSlider" Grid.Row="1" Margin="0,10,0,0"
+                                        Style="{StaticResource ParamSliderStyle}"
+                                        Minimum="90"
+                                        TickFrequency="10" LargeChange="10" SmallChange="10"
+                                        Value="900"
+                                        ValueChanged="BaseSlider_ValueChanged"/>
+                            </Grid>
+
+                            <!-- 第四行：限位力度 -->
+                            <Grid Grid.Row="3" Margin="0,0,0,20">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{lex:Loc BaseParam.LimitStrength}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                    <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.LimitStrengthHint}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,10,0,0">
+                                    <RadioButton x:Name="LimitSoftRadio" GroupName="LimitStrength"
+                                                 Content="{lex:Loc BaseParam.LimitSoft}"
+                                                 Style="{StaticResource LimitStrengthOptionStyle}" Margin="0,0,25,0"
+                                                 Checked="LimitStrengthRadio_Checked"/>
+                                    <RadioButton x:Name="LimitMediumRadio" GroupName="LimitStrength"
+                                                 Content="{lex:Loc BaseParam.LimitMedium}"
+                                                 Style="{StaticResource LimitStrengthOptionStyle}" Margin="0,0,25,0" IsChecked="True"
+                                                 Checked="LimitStrengthRadio_Checked"/>
+                                    <RadioButton x:Name="LimitHardRadio" GroupName="LimitStrength"
+                                                 Content="{lex:Loc BaseParam.LimitHard}"
+                                                 Style="{StaticResource LimitStrengthOptionStyle}"
+                                                 Checked="LimitStrengthRadio_Checked"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- 第五行：机械手感 -->
+                            <ContentControl Grid.Row="4" Content="{lex:Loc BaseParam.MechanicalFeel}"
+                                            Template="{StaticResource SectionHeaderTemplate}" Margin="0,0,0,20"/>
+
+                            <!-- 第六行：机械阻尼 -->
+                            <Grid Grid.Row="5" Margin="0,0,0,20">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{lex:Loc BaseParam.MechDamping}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                        <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.MechDampingHint}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Value, ElementName=MechDampingSlider, StringFormat={}{0:F0}%}"
+                                               FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               FontFamily="{StaticResource OrbitronFont}"/>
+                                </Grid>
+                                <Slider x:Name="MechDampingSlider" Grid.Row="1" Margin="0,10,0,0"
+                                        Style="{StaticResource ParamSliderStyle}" Value="30"
+                                        ValueChanged="BaseSlider_ValueChanged"/>
+                            </Grid>
+
+                            <!-- 第七行：机械摩擦 -->
+                            <Grid Grid.Row="6" Margin="0,0,0,20">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{lex:Loc BaseParam.MechFriction}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                        <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.MechFrictionHint}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Value, ElementName=MechFrictionSlider, StringFormat={}{0:F0}%}"
+                                               FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               FontFamily="{StaticResource OrbitronFont}"/>
+                                </Grid>
+                                <Slider x:Name="MechFrictionSlider" Grid.Row="1" Margin="0,10,0,0"
+                                        Style="{StaticResource ParamSliderStyle}" Value="20"
+                                        ValueChanged="BaseSlider_ValueChanged"/>
+                            </Grid>
+
+                            <!-- 第八行：机械惯量 -->
+                            <Grid Grid.Row="7" Margin="0,0,0,20">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{lex:Loc BaseParam.MechInertia}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                        <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.MechInertiaHint}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Value, ElementName=MechInertiaSlider, StringFormat={}{0:F0}%}"
+                                               FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               FontFamily="{StaticResource OrbitronFont}"/>
+                                </Grid>
+                                <Slider x:Name="MechInertiaSlider" Grid.Row="1" Margin="0,10,0,0"
+                                        Style="{StaticResource ParamSliderStyle}" Value="25"
+                                        ValueChanged="BaseSlider_ValueChanged"/>
+                            </Grid>
+
+                            <!-- 第九行：机械回中 -->
+                            <Grid Grid.Row="8">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{lex:Loc BaseParam.MechRecenter}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                        <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.MechRecenterHint}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Value, ElementName=MechRecenterSlider, StringFormat={}{0:F0}%}"
+                                               FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               FontFamily="{StaticResource OrbitronFont}"/>
+                                </Grid>
+                                <Slider x:Name="MechRecenterSlider" Grid.Row="1" Margin="0,10,0,0"
+                                        Style="{StaticResource ParamSliderStyle}" Value="35"
+                                        ValueChanged="BaseSlider_ValueChanged"/>
+                            </Grid>
+                        </Grid>
+
+                        <Border Grid.Column="1" Width="2" Background="#33EEEEEE" VerticalAlignment="Stretch" CornerRadius="1.5"/>
+
+                        <!-- 右子列：力反馈 -->
+                        <Grid Grid.Column="2" Margin="18,0,0,0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- 第一行：力反馈 -->
+                            <ContentControl Grid.Row="0" Content="{lex:Loc BaseParam.ForceFeedback}"
+                                            Template="{StaticResource SectionHeaderTemplate}" Margin="0,0,0,20"/>
+
+                            <!-- 第二行：最大扭矩 -->
+                            <Grid Grid.Row="1" Margin="0,0,0,20">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{lex:Loc BaseParam.MaxTorque}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                        <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.MaxTorqueHint}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <TextBlock x:Name="MaxTorqueNmText" Text="7 Nm"
+                                                   FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                                   VerticalAlignment="Center"
+                                                   FontFamily="{StaticResource OrbitronFont}"/>
+                                        <TextBlock Text=" · " FontSize="16" Foreground="#EEEEEE" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Value, ElementName=MaxTorqueSlider, StringFormat={}{0:F0}%}"
+                                                   FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                                   VerticalAlignment="Center"
+                                                   FontFamily="{StaticResource OrbitronFont}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Slider x:Name="MaxTorqueSlider" Grid.Row="1" Margin="0,10,0,0"
+                                        Style="{StaticResource ParamSliderStyle}" Value="70"
+                                        ValueChanged="MaxTorqueSlider_ValueChanged"
+                                        PreviewMouseLeftButtonDown="SafeModeSlider_PreviewMouseLeftButtonDown"/>
+                            </Grid>
+
+                            <!-- 第三行：力反馈增益 -->
+                            <Grid Grid.Row="2" Margin="0,0,0,20">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{lex:Loc BaseParam.FfbGain}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                        <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.FfbGainHint}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Value, ElementName=FfbGainSlider, StringFormat={}{0:F0}%}"
+                                               FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               FontFamily="{StaticResource OrbitronFont}"/>
+                                </Grid>
+                                <Slider x:Name="FfbGainSlider" Grid.Row="1" Margin="0,10,0,0"
+                                        Style="{StaticResource ParamSliderStyle}" Value="65"
+                                        ValueChanged="BaseSlider_ValueChanged"/>
+                            </Grid>
+
+                            <!-- 第四行：路感细节增益 -->
+                            <Grid Grid.Row="3" Margin="0,0,0,20">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{lex:Loc BaseParam.RoadDetailGain}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                        <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.RoadDetailGainHint}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Value, ElementName=RoadDetailSlider, StringFormat={}{0:F0}%}"
+                                               FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               FontFamily="{StaticResource OrbitronFont}"/>
+                                </Grid>
+                                <Slider x:Name="RoadDetailSlider" Grid.Row="1" Margin="0,10,0,0"
+                                        Style="{StaticResource ParamSliderStyle}" Value="50"
+                                        ValueChanged="BaseSlider_ValueChanged"/>
+                            </Grid>
+
+                            <!-- 第五行：力反馈平滑度 -->
+                            <Grid Grid.Row="4" Margin="0,0,0,20">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{lex:Loc BaseParam.FfbSmoothing}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                        <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.FfbSmoothingHint}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Value, ElementName=FfbSmoothingSlider, StringFormat={}{0:F0}}"
+                                               FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               FontFamily="{StaticResource OrbitronFont}"/>
+                                </Grid>
+                                <Slider x:Name="FfbSmoothingSlider" Grid.Row="1" Margin="0,10,0,0"
+                                        HorizontalAlignment="Center"
+                                        Style="{StaticResource SteppedSliderStyle}" Value="4"
+                                        ValueChanged="SteppedSlider_ValueChanged"
+                                        PreviewMouseLeftButtonDown="SteppedSlider_MouseDown"
+                                        PreviewMouseMove="SteppedSlider_MouseMove"/>
+                            </Grid>
+
+                            <!-- 第六行：扭矩变化率 -->
+                            <Grid Grid.Row="5" Margin="0,0,0,20">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{lex:Loc BaseParam.TorqueChangeRate}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                        <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.TorqueChangeRateHint}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Value, ElementName=TorqueChangeRateSlider, StringFormat={}{0:F0}}"
+                                               FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               FontFamily="{StaticResource OrbitronFont}"/>
+                                </Grid>
+                                <Slider x:Name="TorqueChangeRateSlider" Grid.Row="1" Margin="0,10,0,0"
+                                        HorizontalAlignment="Center"
+                                        Style="{StaticResource SteppedSliderStyle}" Value="5"
+                                        ValueChanged="SteppedSlider_ValueChanged"
+                                        PreviewMouseLeftButtonDown="SteppedSlider_MouseDown"
+                                        PreviewMouseMove="SteppedSlider_MouseMove"/>
+                            </Grid>
+
+                            <!-- 第七行：回盘速度 -->
+                            <Grid Grid.Row="6">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{lex:Loc BaseParam.WheelReturnSpeed}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                        <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.WheelReturnSpeedHint}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Value, ElementName=WheelReturnSpeedSlider, StringFormat={}{0:F0}%}"
+                                               FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               FontFamily="{StaticResource OrbitronFont}"/>
+                                </Grid>
+                                <Slider x:Name="WheelReturnSpeedSlider" Grid.Row="1" Margin="0,10,0,0"
+                                        Style="{StaticResource ParamSliderStyle}" Value="50"
+                                        ValueChanged="WheelReturnSpeedSlider_ValueChanged"
+                                        PreviewMouseLeftButtonDown="SafeModeSlider_PreviewMouseLeftButtonDown"/>
+                            </Grid>
+                        </Grid>
+                    </Grid>
+
+                    <!-- ═══════════════════ 高级设置 ═══════════════════ -->
+                    <Grid x:Name="AdvancedContentPanel" Visibility="Collapsed" Margin="20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*"/>
+                            <ColumnDefinition Width="2"/>
+                            <ColumnDefinition Width="1*"/>
+                        </Grid.ColumnDefinitions>
+
+                <!-- 第一列：游戏力 + 遥测效果 -->
+                <Grid Grid.Column="0" Margin="0,0,19,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,20">
+                        <ContentControl Content="{lex:Loc BaseParam.GameForce}"
+                                        Template="{StaticResource SectionHeaderTemplate}"/>
+                        <!-- 副标题：说明该组参数属于 DirectInput 效果 -->
+                        <TextBlock Text="{lex:Loc BaseParam.DirectInputEffects}" FontSize="18" FontFamily="{StaticResource OrbitronFont}" FontWeight="Bold"
+                                   Foreground="#99EEEEEE" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                    </StackPanel>
+
+                    <!-- 游戏阻尼 -->
+                    <Grid Grid.Row="1" Margin="0,0,0,20">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{lex:Loc BaseParam.GameDamping}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.GameDampingHint}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Value, ElementName=GameDampingSlider, StringFormat={}{0:F0}%}"
+                                       FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       FontFamily="{StaticResource OrbitronFont}"/>
+                        </Grid>
+                        <Slider x:Name="GameDampingSlider" Grid.Row="1" Margin="0,10,0,0"
+                                Style="{StaticResource ParamSliderStyle}" Value="45"
+                                ValueChanged="BaseSlider_ValueChanged"/>
+                    </Grid>
+
+                    <!-- 游戏摩擦 -->
+                    <Grid Grid.Row="2" Margin="0,0,0,20">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{lex:Loc BaseParam.GameFriction}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.GameFrictionHint}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Value, ElementName=GameFrictionSlider, StringFormat={}{0:F0}%}"
+                                       FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       FontFamily="{StaticResource OrbitronFont}"/>
+                        </Grid>
+                        <Slider x:Name="GameFrictionSlider" Grid.Row="1" Margin="0,10,0,0"
+                                Style="{StaticResource ParamSliderStyle}" Value="30"
+                                ValueChanged="BaseSlider_ValueChanged"/>
+                    </Grid>
+
+                    <!-- 游戏惯量 -->
+                    <Grid Grid.Row="3" Margin="0,0,0,20">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{lex:Loc BaseParam.GameInertia}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.GameInertiaHint}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Value, ElementName=GameInertiaSlider, StringFormat={}{0:F0}%}"
+                                       FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       FontFamily="{StaticResource OrbitronFont}"/>
+                        </Grid>
+                        <Slider x:Name="GameInertiaSlider" Grid.Row="1" Margin="0,10,0,0"
+                                Style="{StaticResource ParamSliderStyle}" Value="40"
+                                ValueChanged="BaseSlider_ValueChanged"/>
+                    </Grid>
+
+                    <!-- 游戏回中 -->
+                    <Grid Grid.Row="4" Margin="0,0,0,20">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{lex:Loc BaseParam.GameRecenter}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.GameRecenterHint}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Value, ElementName=GameRecenterSlider, StringFormat={}{0:F0}%}"
+                                       FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       FontFamily="{StaticResource OrbitronFont}"/>
+                        </Grid>
+                        <Slider x:Name="GameRecenterSlider" Grid.Row="1" Margin="0,10,0,0"
+                                Style="{StaticResource ParamSliderStyle}" Value="35"
+                                ValueChanged="BaseSlider_ValueChanged"/>
+                    </Grid>
+
+                    <!-- 遥测效果 -->
+                    <ContentControl Grid.Row="5" Content="{lex:Loc BaseParam.TelemetryEffects}"
+                                    Template="{StaticResource SectionHeaderTemplate}" Margin="0,0,0,20"/>
+
+                    <!-- 换挡震动：0-5 档 -->
+                    <Grid Grid.Row="6">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{lex:Loc BaseParam.GearShiftVibration}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.GearShiftVibrationHint}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Value, ElementName=GearShiftVibrationSlider, StringFormat={}{0:F0}}"
+                                       FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       FontFamily="{StaticResource OrbitronFont}"/>
+                        </Grid>
+                        <Slider x:Name="GearShiftVibrationSlider" Grid.Row="1" Margin="0,10,0,0"
+                                HorizontalAlignment="Center"
+                                Style="{StaticResource TelemetrySteppedSliderStyle}" Value="2"
+                                ValueChanged="SteppedSlider_ValueChanged"
+                                PreviewMouseLeftButtonDown="SteppedSlider_MouseDown"
+                                PreviewMouseMove="SteppedSlider_MouseMove"/>
+                    </Grid>
+                </Grid>
+
+                <Border Grid.Column="1" Width="2" Background="#33EEEEEE" VerticalAlignment="Stretch" CornerRadius="1.5"/>
+
+                <!-- 第二列：进阶力反馈 -->
+                <Grid Grid.Column="2" Margin="18,0,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <ContentControl Grid.Row="0" Content="{lex:Loc BaseParam.AdvancedFfb}"
+                                    Template="{StaticResource SectionHeaderTemplate}" Margin="0,0,0,20"/>
+
+                    <!-- 力反馈反向 -->
+                    <Grid Grid.Row="1" Margin="0,0,0,20">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{lex:Loc BaseParam.InvertFfb}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                            <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.InvertFfbHint}"/>
+                        </StackPanel>
+                        <CheckBox x:Name="InvertFfbToggle" HorizontalAlignment="Right"
+                                  Style="{StaticResource DualStateSvgToggleStyle}"
+                                  Checked="BaseToggle_Changed" Unchecked="BaseToggle_Changed"/>
+                    </Grid>
+
+                    <!-- 力反馈映射曲线：点击打开曲线调节弹窗 -->
+                    <StackPanel Grid.Row="2">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{lex:Loc BaseParam.FfbCurve}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                            <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.FfbCurveTip}"/>
+                        </StackPanel>
+                        <!-- 力反馈映射曲线：点击打开曲线调节弹窗（斜切边框 + 透明背景） -->
+                        <Grid x:Name="FfbCurveBorder" Width="348" Height="72" Margin="0,10,0,0"
+                              HorizontalAlignment="Left" Cursor="Hand"
+                              MouseLeftButtonUp="FfbCurveBorder_MouseLeftButtonUp">
+                            <Path Data="M0 6L0 72H342L348 66V0H6L0 6Z" Stretch="Fill"
+                                  Fill="{StaticResource PanelBackgroundGradient}" Stroke="#33EEEEEE" StrokeThickness="1"/>
+                            <Grid HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="11,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <!-- 曲线示意图标（50×50） -->
+                                <Viewbox Grid.Column="0" Width="50" Height="50" Margin="0,0,20,0" IsHitTestVisible="False">
+                                    <Canvas Width="50" Height="50">
+                                        <!-- 斜切底板 -->
+                                        <Path Data="M0 3.75V50H46.25L50 46.25V0H3.75L0 3.75Z" Opacity="0.2">
+                                            <Path.Fill>
+                                                <LinearGradientBrush MappingMode="Absolute" StartPoint="0,25" EndPoint="90.5919,25">
+                                                    <GradientStop Color="#607079" Offset="0"/>
+                                                    <GradientStop Color="#3F4A50" Offset="0.4375"/>
+                                                    <GradientStop Color="#282D30" Offset="1"/>
+                                                </LinearGradientBrush>
+                                            </Path.Fill>
+                                        </Path>
+                                        <!-- 外描边（裁到形状内侧，与原 SVG mask 效果一致） -->
+                                        <Path Data="M0 3.75V50H46.25L50 46.25V0H3.75L0 3.75Z"
+                                              Stroke="#EEEEEE" StrokeThickness="1.25" Opacity="0.2">
+                                            <Path.Clip>
+                                                <PathGeometry Figures="M0 3.75V50H46.25L50 46.25V0H3.75L0 3.75Z"/>
+                                            </Path.Clip>
+                                        </Path>
+                                        <!-- 网格虚线 -->
+                                        <Line X1="9.0625" Y1="0.625" X2="9.0625" Y2="49.375"
+                                              Stroke="#EEEEEE" StrokeThickness="0.625" StrokeDashArray="3.9 3.9" StrokeDashOffset="1.95" Opacity="0.3"/>
+                                        <Line X1="19.6875" Y1="0.625" X2="19.6875" Y2="49.375"
+                                              Stroke="#EEEEEE" StrokeThickness="0.625" StrokeDashArray="3.9 3.9" StrokeDashOffset="1.95" Opacity="0.3"/>
+                                        <Line X1="30.3125" Y1="0.625" X2="30.3125" Y2="49.375"
+                                              Stroke="#EEEEEE" StrokeThickness="0.625" StrokeDashArray="3.9 3.9" StrokeDashOffset="1.95" Opacity="0.3"/>
+                                        <Line X1="40.9375" Y1="0.625" X2="40.9375" Y2="49.375"
+                                              Stroke="#EEEEEE" StrokeThickness="0.625" StrokeDashArray="3.9 3.9" StrokeDashOffset="1.95" Opacity="0.3"/>
+                                        <Line X1="0.625" Y1="9.0625" X2="49.375" Y2="9.0625"
+                                              Stroke="#EEEEEE" StrokeThickness="0.625" StrokeDashArray="3.9 3.9" StrokeDashOffset="1.95" Opacity="0.3"/>
+                                        <Line X1="0.625" Y1="19.6875" X2="49.375" Y2="19.6875"
+                                              Stroke="#EEEEEE" StrokeThickness="0.625" StrokeDashArray="3.9 3.9" StrokeDashOffset="1.95" Opacity="0.3"/>
+                                        <Line X1="0.625" Y1="30.3125" X2="49.375" Y2="30.3125"
+                                              Stroke="#EEEEEE" StrokeThickness="0.625" StrokeDashArray="3.9 3.9" StrokeDashOffset="1.95" Opacity="0.3"/>
+                                        <Line X1="0.625" Y1="40.9375" X2="49.375" Y2="40.9375"
+                                              Stroke="#EEEEEE" StrokeThickness="0.625" StrokeDashArray="3.9 3.9" StrokeDashOffset="1.95" Opacity="0.3"/>
+                                        <!-- 曲线下方填充 -->
+                                        <Path Opacity="0.2"
+                                              Data="M30.2505 20.752C15.973 20.752 0.625 41.8768 0.625 41.8768V49.3768H45.9375L49.375 45.9393V30.0018C49.375 30.0018 44.5005 20.7519 30.2505 20.752Z">
+                                            <Path.Fill>
+                                                <LinearGradientBrush MappingMode="Absolute" StartPoint="25.0005,20.752" EndPoint="25.0005,49.502">
+                                                    <GradientStop Color="#C60E0E" Offset="0"/>
+                                                    <GradientStop Color="#600707" Offset="1"/>
+                                                </LinearGradientBrush>
+                                            </Path.Fill>
+                                        </Path>
+                                        <!-- 曲线 -->
+                                        <Path Stroke="#EEEEEE" StrokeThickness="0.625" Opacity="0.8"
+                                              Data="M0.500488 42.0015C0.500488 42.0015 13.0499 24.7661 25.9739 21.3396M34.6875 21.0723C45.5556 22.7035 49.5005 30.0015 49.5005 30.0015"/>
+                                        <!-- 控制点 -->
+                                        <Ellipse Width="8.75" Height="8.75" Canvas.Left="25.938" Canvas.Top="16.5625"
+                                                 Stroke="#C60E0E" StrokeThickness="0.625"/>
+                                        <Ellipse Width="6.875" Height="6.875" Canvas.Left="26.8755" Canvas.Top="17.5"
+                                                 Fill="#C60E0E"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Grid.Column="1" Text="{lex:Loc BaseParam.FfbCurveHint}" FontSize="16"
+                                           Foreground="#EEEEEE" VerticalAlignment="Center"
+                                           TextWrapping="Wrap" LineHeight="22"/>
+                                <!-- 右箭头 -->
+                                <Viewbox Grid.Column="2" Width="10" Height="18" Margin="20,0,0,0" IsHitTestVisible="False">
+                                    <Canvas Width="10" Height="18">
+                                        <Path Data="M1.41333 16.4141L8.41333 8.91406L1.41333 1.41406"
+                                              Stroke="#EEEEEE" StrokeThickness="2"
+                                              StrokeStartLineCap="Square" StrokeEndLineCap="Square"
+                                              StrokeLineJoin="Round"/>
+                                    </Canvas>
+                                </Viewbox>
+                            </Grid>
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+
+                    </Grid>
+
+                    <!-- ═══════════════════ 屏幕设置 ═══════════════════ -->
+                    <!-- 屏幕设置：内容待补充 -->
+                    <Grid x:Name="ScreenContentPanel" Visibility="Collapsed" Margin="20"/>
+
+                    <!-- ═══════════════════ 其他设置 ═══════════════════ -->
+                    <Grid x:Name="OtherContentPanel" Visibility="Collapsed" Margin="20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*"/>
+                            <ColumnDefinition Width="2"/>
+                            <ColumnDefinition Width="1*"/>
+                        </Grid.ColumnDefinitions>
+
+                <!-- 第一列：设备偏好 -->
+                <Grid Grid.Column="0" Margin="0,0,19,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <ContentControl Grid.Row="0" Content="{lex:Loc BaseParam.DevicePreferences}"
+                                    Template="{StaticResource SectionHeaderTemplate}" Margin="0,0,0,20"/>
+
+                    <!-- 睡眠灯光时间 -->
+                    <Grid Grid.Row="1" Margin="0,0,0,20">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{lex:Loc WheelParam.SleepLightTime}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                            <ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.SleepLightTimeHint}"/>
+                        </StackPanel>
+                        <ComboBox x:Name="SleepLightTimeCombo" Grid.Row="1" Margin="0,10,0,0"
+                                  Style="{StaticResource BaseComboBoxStyle}" Width="349" Height="35"
+                                  Tag="121" FontFamily="{StaticResource OrbitronFont}" SelectedIndex="0"
+                                  SelectionChanged="BaseCombo_SelectionChanged">
+                            <ComboBoxItem Content="{lex:Loc WheelParam.Minutes5}"/>
+                            <ComboBoxItem Content="{lex:Loc WheelParam.Minutes10}"/>
+                            <ComboBoxItem Content="{lex:Loc WheelParam.Minutes15}"/>
+                            <ComboBoxItem Content="{lex:Loc WheelParam.Minutes30}"/>
+                            <ComboBoxItem Content="{lex:Loc WheelParam.Minutes60}"/>
+                            <ComboBoxItem Content="{lex:Loc WheelParam.Never}"/>
+                        </ComboBox>
+                    </Grid>
+
+                    <!-- 待机灯效 -->
+                    <Grid Grid.Row="2" Margin="0,0,0,20">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{lex:Loc WheelParam.StandbyEffect}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                            <!--<ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.StandbyEffectHint}"/>-->
+                        </StackPanel>
+                        <ComboBox x:Name="StandbyEffectCombo" Grid.Row="1" Margin="0,10,0,0"
+                                  Style="{StaticResource BaseComboBoxStyle}" Width="349" Height="35"
+                                  Tag="121" FontFamily="{StaticResource OrbitronFont}" SelectedIndex="0"
+                                  SelectionChanged="BaseCombo_SelectionChanged">
+                            <ComboBoxItem Content="{lex:Loc WheelParam.Breathing}"/>
+                            <ComboBoxItem Content="{lex:Loc WheelParam.Off}"/>
+                        </ComboBox>
+                    </Grid>
+
+                    <!-- 速度：与进阶设置的换挡震动滑动条一致（0-5 档） -->
+                    <Grid Grid.Row="3" Margin="0,0,0,20">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{lex:Loc WheelParam.Speed}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                                <!--<ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.SpeedHint}"/>-->
+                            </StackPanel>
+                            <TextBlock Text="{Binding Value, ElementName=SpeedSlider, StringFormat={}{0:F0}}"
+                                       FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       FontFamily="{StaticResource OrbitronFont}"/>
+                        </Grid>
+                        <Slider x:Name="SpeedSlider" Grid.Row="1" Margin="0,10,0,0"
+                                HorizontalAlignment="Center"
+                                Style="{StaticResource TelemetrySteppedSliderStyle}" Value="3"
+                                ValueChanged="SteppedSlider_ValueChanged"
+                                PreviewMouseLeftButtonDown="SteppedSlider_MouseDown"
+                                PreviewMouseMove="SteppedSlider_MouseMove"/>
+                    </Grid>
+
+                    <!-- 基座蓝牙开关 -->
+                    <Grid Grid.Row="4" Margin="0,0,0,20">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{lex:Loc BaseParam.BaseBluetooth}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                            <!--<ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.BaseBluetoothHint}"/>-->
+                        </StackPanel>
+                        <CheckBox x:Name="BaseBluetoothToggle" HorizontalAlignment="Right"
+                                  Style="{StaticResource DualStateSvgToggleStyle}" IsChecked="True"
+                                  Checked="BaseToggle_Changed" Unchecked="BaseToggle_Changed"/>
+                    </Grid>
+
+                    <!-- 风扇转速：横向四档 -->
+                    <Grid Grid.Row="5">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{lex:Loc BaseParam.FanSpeed}" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold"/>
+                            <!--<ContentControl Style="{StaticResource ParamHintIconStyle}" Tag="{lex:Loc BaseParam.FanSpeedHint}"/>-->
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,10,0,0">
+                            <RadioButton x:Name="FanGentleRadio" GroupName="BaseFanSpeed"
+                                         Content="{lex:Loc BaseParam.FanGentle}"
+                                         Style="{StaticResource FanSpeedOptionStyle}"
+                                         Checked="FanSpeedRadio_Checked"/>
+                            <RadioButton x:Name="FanModerateRadio" GroupName="BaseFanSpeed"
+                                         Content="{lex:Loc BaseParam.FanModerate}"
+                                         Style="{StaticResource FanSpeedOptionStyle}" Margin="10,0,0,0"
+                                         Checked="FanSpeedRadio_Checked"/>
+                            <RadioButton x:Name="FanStrongRadio" GroupName="BaseFanSpeed"
+                                         Content="{lex:Loc BaseParam.FanStrong}"
+                                         Style="{StaticResource FanSpeedOptionStyle}" Margin="10,0,0,0"
+                                         Checked="FanSpeedRadio_Checked"/>
+                            <RadioButton x:Name="FanSmartRadio" GroupName="BaseFanSpeed"
+                                         Content="{lex:Loc BaseParam.FanSmart}"
+                                         Style="{StaticResource FanSpeedOptionStyle}" Margin="10,0,0,0"
+                                         IsChecked="True"
+                                         Checked="FanSpeedRadio_Checked"/>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+
+                <Border Grid.Column="1" Width="2" Background="#33EEEEEE" VerticalAlignment="Stretch" CornerRadius="1.5"/>
+
+                <!-- 第二列：暂时留空 -->
+                <Grid Grid.Column="2" Margin="20,0,0,0"/>
+            </Grid>
+            </Grid>
+        </Grid>
     </Grid>
 </UserControl>

@@ -1,0 +1,393 @@
+<UserControl x:Class="HITAPEX.Views.DeviceParameters.FfbCurvePopup"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:svgc="http://sharpvectors.codeplex.com/svgc/"
+             xmlns:lex="clr-namespace:HITAPEX.Helpers"
+             mc:Ignorable="d"
+             d:DesignHeight="688" d:DesignWidth="886"
+             Visibility="Collapsed">
+
+    <UserControl.Resources>
+        <!-- 确认按钮 -->
+        <Style x:Key="PopupConfirmButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="173"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#EEEEEE"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Path Data="M0 6V32H166L172 26V0H6L0 6Z" Stretch="Fill" Width="173" Height="32">
+                                <Path.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#C60E0E" Offset="0"/>
+                                        <GradientStop Color="#600707" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Path.Fill>
+                            </Path>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 取消按钮 -->
+        <Style x:Key="PopupCancelButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="173"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="#EEEEEE"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Path Data="M0 6V32H166L172 26V0H6L0 6Z" Fill="#33EEEEEE"
+                                  Stretch="Fill" Width="173" Height="32"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 曲线预设按钮（46×46，图标居中） -->
+        <Style x:Key="CurvePresetButtonStyle" TargetType="Grid">
+            <Setter Property="Width" Value="46"/>
+            <Setter Property="Height" Value="46"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,29,0"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- 遮罩 -->
+        <Grid Background="#991B1B1B" MouseDown="Overlay_MouseDown"/>
+
+        <!-- 弹窗主体 -->
+        <Grid Width="886" Height="688" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <!-- 弹窗形状 -->
+            <Path Data="M886 0H15L0 15V688H871L886 673V0Z" Fill="#4A4A4A" Stretch="Fill"/>
+
+            <!-- 背景装饰图案（静态内容，缓存为位图，避免拖拽曲线时重复重绘大量矢量点） -->
+            <svgc:SvgViewbox Source="/Assets/Group1265485081.svg" Stretch="Fill" IsHitTestVisible="False">
+                <svgc:SvgViewbox.CacheMode>
+                    <BitmapCache/>
+                </svgc:SvgViewbox.CacheMode>
+            </svgc:SvgViewbox>
+
+            <!-- 装饰线（原 SVG 使用 mask 裁到形状内侧，此处用同形状 Clip 还原） -->
+            <Path Data="M12 0.00022208L846 0L846 636L834 648H0V12L12 0.00022208Z"
+                  Stroke="#EEEEEE" StrokeThickness="2" Opacity="0.6"
+                  Stretch="Fill" Margin="20" IsHitTestVisible="False">
+                <Path.Clip>
+                    <PathGeometry Figures="M12 0.00022208L846 0L846 636L834 648H0V12L12 0.00022208Z"/>
+                </Path.Clip>
+            </Path>
+
+            <!-- 内容区域 -->
+            <Grid Margin="41">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- 第一行：标题 -->
+                <TextBlock Grid.Row="0" Text="{lex:Loc BaseParam.FfbCurve}"
+                           FontSize="26" FontWeight="Bold" Foreground="#EEEEEE"
+                           HorizontalAlignment="Center" Margin="0,0,0,20"/>
+
+                <!-- 第二行：五个预设曲线 + 自定义曲线 -->
+                <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,10">
+                    <!-- 线性型 -->
+                    <Grid x:Name="CurvePreset1" Style="{StaticResource CurvePresetButtonStyle}"
+                          MouseLeftButtonDown="Preset1_Click"
+                          ToolTipService.ToolTip="{lex:Loc BaseParam.CurveLinear}">
+                        <Path x:Name="CurvePreset1Border" Data="M45.5 0.5V39.793L39.793 45.5H0.5V6.24023L6.20801 0.5H45.5Z"
+                              Stroke="#C60E0E" StrokeThickness="1">
+                            <Path.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#66C60E0E" Offset="0"/>
+                                    <GradientStop Color="#66600707" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Path.Fill>
+                        </Path>
+                        <Viewbox Width="26" Height="26">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M1 25L25 1" Stroke="#EEEEEE" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Canvas>
+                        </Viewbox>
+                    </Grid>
+
+                    <!-- 抛物线型 -->
+                    <Grid x:Name="CurvePreset2" Style="{StaticResource CurvePresetButtonStyle}"
+                          MouseLeftButtonDown="Preset2_Click"
+                          ToolTipService.ToolTip="{lex:Loc BaseParam.CurveProgressive}">
+                        <Path x:Name="CurvePreset2Border" Data="M0,0 L46,0 L46,46 L0,46 Z"
+                              Fill="#14EEEEEE" Stroke="#66EEEEEE" StrokeThickness="1"/>
+                        <Viewbox Width="26" Height="26">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M1.11145 24.9757C1.11145 24.9757 -0.454839 13.4039 8.15341 5.5512C15.2726 -0.943096 24.9757 1.41879 24.9757 1.41879"
+                                      Stroke="#EEEEEE" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Canvas>
+                        </Viewbox>
+                    </Grid>
+
+                    <!-- 指数型 -->
+                    <Grid x:Name="CurvePreset3" Style="{StaticResource CurvePresetButtonStyle}"
+                          MouseLeftButtonDown="Preset3_Click"
+                          ToolTipService.ToolTip="{lex:Loc BaseParam.CurveRelaxed}">
+                        <Path x:Name="CurvePreset3Border" Data="M0,0 L46,0 L46,46 L0,46 Z"
+                              Fill="#14EEEEEE" Stroke="#66EEEEEE" StrokeThickness="1"/>
+                        <Viewbox Width="26" Height="26">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M24.8646 0.999889C24.8646 0.999889 26.4309 12.5717 17.8227 20.4244C10.7035 26.9187 1.00038 24.5568 1.00038 24.5568"
+                                      Stroke="#EEEEEE" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Canvas>
+                        </Viewbox>
+                    </Grid>
+
+                    <!-- S型 -->
+                    <Grid x:Name="CurvePreset4" Style="{StaticResource CurvePresetButtonStyle}"
+                          MouseLeftButtonDown="Preset4_Click"
+                          ToolTipService.ToolTip="{lex:Loc BaseParam.CurveSShape}">
+                        <Path x:Name="CurvePreset4Border" Data="M0,0 L46,0 L46,46 L0,46 Z"
+                              Fill="#14EEEEEE" Stroke="#66EEEEEE" StrokeThickness="1"/>
+                        <Viewbox Width="26" Height="26">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M24.9757 1.00087C24.9757 1.00087 21.0901 1.26825 18.9818 2.42799C14.8268 4.71362 12.9879 12.9887 12.9879 12.9887C12.9879 12.9887 11.149 21.2638 6.99394 23.5494C4.88566 24.7092 1.00001 24.9766 1.00001 24.9766"
+                                      Stroke="#EEEEEE" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Canvas>
+                        </Viewbox>
+                    </Grid>
+
+                    <!-- 倒S型 -->
+                    <Grid x:Name="CurvePreset5" Style="{StaticResource CurvePresetButtonStyle}" Margin="0,0,15,0"
+                          MouseLeftButtonDown="Preset5_Click"
+                          ToolTipService.ToolTip="{lex:Loc BaseParam.CurveStep}">
+                        <Path x:Name="CurvePreset5Border" Data="M0,0 L46,0 L46,46 L0,46 Z"
+                              Fill="#14EEEEEE" Stroke="#66EEEEEE" StrokeThickness="1"/>
+                        <Viewbox Width="26" Height="26">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M1.00001 24.9766C1.00001 24.9766 1.2674 21.0909 2.42714 18.9826C4.71277 14.8276 12.9879 12.9887 12.9879 12.9887C12.9879 12.9887 21.263 11.1498 23.5486 6.99479C24.7083 4.88651 24.9757 1.00087 24.9757 1.00087"
+                                      Stroke="#EEEEEE" StrokeThickness="2"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                            </Canvas>
+                        </Viewbox>
+                    </Grid>
+
+                    <!-- 分隔线 -->
+                    <Border Width="1" Height="46" Background="#4DEEEEEE" VerticalAlignment="Center" Margin="0,0,15,0"/>
+
+                    <!-- 自定义 -->
+                    <Grid x:Name="CurvePreset6" Style="{StaticResource CurvePresetButtonStyle}" Margin="0"
+                          MouseLeftButtonDown="PresetCustom_Click"
+                          ToolTipService.ToolTip="{lex:Loc BaseParam.CurveCustom}">
+                        <Path x:Name="CurvePreset6Border" Data="M0,0 L46,0 L46,46 L0,46 Z"
+                              Fill="#14EEEEEE" Stroke="#66EEEEEE" StrokeThickness="1"/>
+                        <Viewbox Width="26" Height="26">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M21.4155 7.41699V24.7499" Stroke="#EEEEEE" StrokeThickness="1.5"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                <Path Data="M12.7502 16.083V24.7495" Stroke="#EEEEEE" StrokeThickness="1.5"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                <Path Data="M12.7502 9.41646V0.75" Stroke="#EEEEEE" StrokeThickness="1.5"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                <Path Data="M4.08179 0.75V18.0829" Stroke="#EEEEEE" StrokeThickness="1.5"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                <Path Data="M21.417 7.41651C19.5762 7.41651 18.0838 5.92414 18.0838 4.08325C18.0838 2.24235 19.5762 0.75 21.417 0.75C23.2579 0.75 24.7502 2.24235 24.7502 4.08325C24.7502 5.92414 23.2579 7.41651 21.417 7.41651Z"
+                                      Stroke="#EEEEEE" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                                <Path Data="M12.7517 16.0835C10.9109 16.0835 9.41852 14.5911 9.41852 12.7502C9.41852 10.9094 10.9109 9.41699 12.7517 9.41699C14.5926 9.41699 16.085 10.9094 16.085 12.7502C16.085 14.5911 14.5926 16.0835 12.7517 16.0835Z"
+                                      Stroke="#EEEEEE" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                                <Path Data="M4.08328 24.7485C2.24241 24.7485 0.750062 23.2562 0.750062 21.4153C0.750062 19.5744 2.24241 18.082 4.08328 18.082C5.92415 18.082 7.4165 19.5744 7.4165 21.4153C7.4165 23.2562 5.92415 24.7485 4.08328 24.7485Z"
+                                      Stroke="#EEEEEE" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                            </Canvas>
+                        </Viewbox>
+                    </Grid>
+                </StackPanel>
+
+                <!-- 第三行：坐标系（与设计稿 SVG 一致：绘图区 720×369，5/5 虚线网格，白色曲线在数据点处断开） -->
+                <Canvas x:Name="CurveCanvas" Grid.Row="2" Width="806" Height="436"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
+
+                    <!-- 横向虚线网格 -->
+                    <Line X1="70.5" Y1="12.5" X2="790.5" Y2="12.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="70.5" Y1="49.5" X2="790.5" Y2="49.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="70.5" Y1="86.5" X2="790.5" Y2="86.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="70.5" Y1="123.5" X2="790.5" Y2="123.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="70.5" Y1="160.5" X2="790.5" Y2="160.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="70.5" Y1="197.5" X2="790.5" Y2="197.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="70.5" Y1="234.5" X2="790.5" Y2="234.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="70.5" Y1="271.5" X2="790.5" Y2="271.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="70.5" Y1="308.5" X2="790.5" Y2="308.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="70.5" Y1="345.5" X2="790.5" Y2="345.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+
+                    <!-- 纵向虚线网格（含最右侧一条） -->
+                    <Line X1="142.5" Y1="12.5" X2="142.5" Y2="381.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="214.5" Y1="12.5" X2="214.5" Y2="381.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="286.5" Y1="12.5" X2="286.5" Y2="381.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="358.5" Y1="12.5" X2="358.5" Y2="381.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="430.5" Y1="12.5" X2="430.5" Y2="381.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="502.5" Y1="12.5" X2="502.5" Y2="381.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="574.5" Y1="12.5" X2="574.5" Y2="381.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="646.5" Y1="12.5" X2="646.5" Y2="381.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="718.5" Y1="12.5" X2="718.5" Y2="381.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+                    <Line X1="790.5" Y1="12.5" X2="790.5" Y2="381.5" Stroke="#66EEEEEE" StrokeThickness="1" StrokeDashArray="5 5"/>
+
+                    <!-- 坐标轴（仅左、下为实线） -->
+                    <Line X1="70.5" Y1="381.5" X2="790.5" Y2="381.5" Stroke="#EEEEEE" StrokeThickness="1"/>
+                    <Line X1="70.5" Y1="12.5" X2="70.5" Y2="381.5" Stroke="#EEEEEE" StrokeThickness="1"/>
+
+                    <!-- 横轴刻度 0 20 40 60 80 100（0 与纵轴刻度同列，右对齐到纵轴） -->
+                    <TextBlock Text="0" Canvas.Left="34" Canvas.Top="386" Width="32" TextAlignment="Right"
+                               FontSize="16" FontWeight="Bold" Foreground="#EEEEEE" FontFamily="{StaticResource OrbitronFont}"/>
+                    <TextBlock Text="20" Canvas.Left="195.5" Canvas.Top="386" Width="38" TextAlignment="Center"
+                               FontSize="16" FontWeight="Bold" Foreground="#EEEEEE" FontFamily="{StaticResource OrbitronFont}"/>
+                    <TextBlock Text="40" Canvas.Left="339.5" Canvas.Top="386" Width="38" TextAlignment="Center"
+                               FontSize="16" FontWeight="Bold" Foreground="#EEEEEE" FontFamily="{StaticResource OrbitronFont}"/>
+                    <TextBlock Text="60" Canvas.Left="483.5" Canvas.Top="386" Width="38" TextAlignment="Center"
+                               FontSize="16" FontWeight="Bold" Foreground="#EEEEEE" FontFamily="{StaticResource OrbitronFont}"/>
+                    <TextBlock Text="80" Canvas.Left="627.5" Canvas.Top="386" Width="38" TextAlignment="Center"
+                               FontSize="16" FontWeight="Bold" Foreground="#EEEEEE" FontFamily="{StaticResource OrbitronFont}"/>
+                    <TextBlock Text="100" Canvas.Left="771.5" Canvas.Top="386" Width="38" TextAlignment="Center"
+                               FontSize="16" FontWeight="Bold" Foreground="#EEEEEE" FontFamily="{StaticResource OrbitronFont}"/>
+
+                    <!-- 纵轴刻度 20 40 60 80 100（设计稿无 0 刻度） -->
+                    <TextBlock Text="20" Canvas.Left="34" Canvas.Top="300.5" Width="32" TextAlignment="Right"
+                               FontSize="16" FontWeight="Bold" Foreground="#EEEEEE" FontFamily="{StaticResource OrbitronFont}"/>
+                    <TextBlock Text="40" Canvas.Left="34" Canvas.Top="226.5" Width="32" TextAlignment="Right"
+                               FontSize="16" FontWeight="Bold" Foreground="#EEEEEE" FontFamily="{StaticResource OrbitronFont}"/>
+                    <TextBlock Text="60" Canvas.Left="34" Canvas.Top="152.5" Width="32" TextAlignment="Right"
+                               FontSize="16" FontWeight="Bold" Foreground="#EEEEEE" FontFamily="{StaticResource OrbitronFont}"/>
+                    <TextBlock Text="80" Canvas.Left="34" Canvas.Top="78.5" Width="32" TextAlignment="Right"
+                               FontSize="16" FontWeight="Bold" Foreground="#EEEEEE" FontFamily="{StaticResource OrbitronFont}"/>
+                    <TextBlock Text="100" Canvas.Left="34" Canvas.Top="4.5" Width="32" TextAlignment="Right"
+                               FontSize="16" FontWeight="Bold" Foreground="#EEEEEE" FontFamily="{StaticResource OrbitronFont}"/>
+
+                    <!-- 轴标题 -->
+                    <TextBlock Text="{lex:Loc BaseParam.CurveInputAxis}" Canvas.Left="330.5" Canvas.Top="408" Width="200"
+                               TextAlignment="Center" FontSize="18" Foreground="#EEEEEE" FontWeight="Bold" FontFamily="{StaticResource OrbitronFont}"/>
+                    <Grid Canvas.Left="2" Canvas.Top="12.5" Width="24" Height="369">
+                        <TextBlock Text="{lex:Loc BaseParam.CurveOutputAxis}" FontSize="18" Foreground="#EEEEEE" FontWeight="Bold" FontFamily="{StaticResource OrbitronFont}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock.LayoutTransform>
+                                <RotateTransform Angle="-90"/>
+                            </TextBlock.LayoutTransform>
+                        </TextBlock>
+                    </Grid>
+
+                    <!-- 曲线下方渐变填充（#C60E0E → #600707，20% 不透明度） -->
+                    <Path x:Name="CurveFillPath" IsHitTestVisible="False"
+                          Data="M70.5,381.5L790.5,12.5L790.5,381.5Z">
+                        <Path.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#33C60E0E" Offset="0"/>
+                                <GradientStop Color="#33600707" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Path.Fill>
+                    </Path>
+
+                    <!-- 曲线（白色 1px，在每个数据点前后断开） -->
+                    <Path x:Name="CurveLinePath" Stroke="#EEEEEE" StrokeThickness="1"
+                          IsHitTestVisible="False"
+                          Data="M70.5 381.5L205.6 313M223.4 303.9L349.6 239.1M367.4 229.9L493.6 165.1M511.4 155.9L637.6 91.1M655.4 81.9L781.6 17.1"/>
+
+                    <!-- 可拖动数据点（实心圆 + 2px 红色描边圆环，点 5 的 X 固定为 100） -->
+                    <Canvas x:Name="CurvePoint1" Width="23" Height="23" Canvas.Left="203" Canvas.Top="297"
+                            Background="Transparent" Cursor="Hand"
+                            MouseLeftButtonDown="CurvePoint_MouseLeftButtonDown"
+                            MouseMove="CurvePoint_MouseMove"
+                            MouseLeftButtonUp="CurvePoint_MouseLeftButtonUp"
+                            MouseEnter="CurvePoint_MouseEnter"
+                            MouseLeave="CurvePoint_MouseLeave">
+                        <Ellipse Width="23" Height="23" Stroke="#C60E0E" StrokeThickness="2"/>
+                        <Ellipse Width="17" Height="17" Canvas.Left="3" Canvas.Top="3" Fill="#C60E0E"/>
+                    </Canvas>
+                    <Canvas x:Name="CurvePoint2" Width="23" Height="23" Canvas.Left="347" Canvas.Top="223"
+                            Background="Transparent" Cursor="Hand"
+                            MouseLeftButtonDown="CurvePoint_MouseLeftButtonDown"
+                            MouseMove="CurvePoint_MouseMove"
+                            MouseLeftButtonUp="CurvePoint_MouseLeftButtonUp"
+                            MouseEnter="CurvePoint_MouseEnter"
+                            MouseLeave="CurvePoint_MouseLeave">
+                        <Ellipse Width="23" Height="23" Stroke="#C60E0E" StrokeThickness="2"/>
+                        <Ellipse Width="17" Height="17" Canvas.Left="3" Canvas.Top="3" Fill="#C60E0E"/>
+                    </Canvas>
+                    <Canvas x:Name="CurvePoint3" Width="23" Height="23" Canvas.Left="491" Canvas.Top="149"
+                            Background="Transparent" Cursor="Hand"
+                            MouseLeftButtonDown="CurvePoint_MouseLeftButtonDown"
+                            MouseMove="CurvePoint_MouseMove"
+                            MouseLeftButtonUp="CurvePoint_MouseLeftButtonUp"
+                            MouseEnter="CurvePoint_MouseEnter"
+                            MouseLeave="CurvePoint_MouseLeave">
+                        <Ellipse Width="23" Height="23" Stroke="#C60E0E" StrokeThickness="2"/>
+                        <Ellipse Width="17" Height="17" Canvas.Left="3" Canvas.Top="3" Fill="#C60E0E"/>
+                    </Canvas>
+                    <Canvas x:Name="CurvePoint4" Width="23" Height="23" Canvas.Left="635" Canvas.Top="75"
+                            Background="Transparent" Cursor="Hand"
+                            MouseLeftButtonDown="CurvePoint_MouseLeftButtonDown"
+                            MouseMove="CurvePoint_MouseMove"
+                            MouseLeftButtonUp="CurvePoint_MouseLeftButtonUp"
+                            MouseEnter="CurvePoint_MouseEnter"
+                            MouseLeave="CurvePoint_MouseLeave">
+                        <Ellipse Width="23" Height="23" Stroke="#C60E0E" StrokeThickness="2"/>
+                        <Ellipse Width="17" Height="17" Canvas.Left="3" Canvas.Top="3" Fill="#C60E0E"/>
+                    </Canvas>
+                    <Canvas x:Name="CurvePoint5" Width="23" Height="23" Canvas.Left="779" Canvas.Top="1"
+                            Background="Transparent" Cursor="Hand"
+                            MouseLeftButtonDown="CurvePoint_MouseLeftButtonDown"
+                            MouseMove="CurvePoint_MouseMove"
+                            MouseLeftButtonUp="CurvePoint_MouseLeftButtonUp"
+                            MouseEnter="CurvePoint_MouseEnter"
+                            MouseLeave="CurvePoint_MouseLeave">
+                        <Ellipse Width="23" Height="23" Stroke="#C60E0E" StrokeThickness="2"/>
+                        <Ellipse Width="17" Height="17" Canvas.Left="3" Canvas.Top="3" Fill="#C60E0E"/>
+                        <!-- 上下箭头：提示末点只能上下拖动（原 SVG 为描边转填充的两段轮廓，拐点处有缺口，这里改用等效圆头描边） -->
+                        <Canvas Canvas.Left="9" Canvas.Top="6.5" Width="5" Height="10" IsHitTestVisible="False">
+                            <Path Data="M0.4989 2.50977 L2.4989 0.501327 L4.4989 2.50977"
+                                  Stroke="#EEEEEE" StrokeThickness="1"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                            <Path Data="M0.4989 7.49219 L2.4989 9.50063 L4.4989 7.49219"
+                                  Stroke="#EEEEEE" StrokeThickness="1"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                        </Canvas>
+                    </Canvas>
+
+                    <!-- 数据点数值提示框（悬停 / 拖动时显示 X、Y 值，指向数据点） -->
+                    <Canvas x:Name="PointToolTip" Width="83" Height="62" Visibility="Collapsed"
+                            IsHitTestVisible="False">
+                        <Path Data="M11 11H78V51L72 57H5V17L11 11Z" Fill="#4DEEEEEE">
+                            <Path.Effect>
+                                <DropShadowEffect ShadowDepth="0" BlurRadius="5" Color="#EEEEEE" Opacity="0.2"/>
+                            </Path.Effect>
+                        </Path>
+                        <Path Data="M45 11L41.5 5L38 11H45Z" Fill="#4DEEEEEE"/>
+                        <TextBlock x:Name="ToolTipXText" Text="X: 0 %" Canvas.Left="13" Canvas.Top="16"
+                                   FontSize="12" FontWeight="Bold" Foreground="#EEEEEE"
+                                   FontFamily="{StaticResource OrbitronFont}"/>
+                        <TextBlock x:Name="ToolTipYText" Text="Y: 0 %" Canvas.Left="13" Canvas.Top="37"
+                                   FontSize="12" FontWeight="Bold" Foreground="#EEEEEE"
+                                   FontFamily="{StaticResource OrbitronFont}"/>
+                    </Canvas>
+                </Canvas>
+
+                <!-- 第四行：确认 / 取消 -->
+                <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                    <Button Style="{StaticResource PopupConfirmButtonStyle}"
+                            Content="{lex:Loc Common.Confirm}" Click="ConfirmButton_Click"/>
+                    <Button Style="{StaticResource PopupCancelButtonStyle}" Margin="77,0,0,0"
+                            Content="{lex:Loc Common.Cancel}" Click="CancelButton_Click"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

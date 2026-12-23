@@ -359,5 +359,11 @@ MigrationBackup/
 # Ionide (cross platform F# VS Code tools) working folder
 .ionide/
 
+# HITAPEX 自定义安装向导构建产物
+installer/payload_stage/
+installer/HITAPEX.Setup/Payload/payload.zip
+installer/HITAPEX.Setup/Payload/payload.sha256
+installer/output/
+
 # Fody - auto-generated XML schema
 FodyWeavers.xsd

@@ -1,0 +1,12 @@
+<svg width="224" height="63" viewBox="0 0 224 63" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<path opacity="0.1" d="M0 14C0 11.2386 2.23858 9 5 9H141.929C143.255 9 144.527 8.47322 145.464 7.53553L151.536 1.46446C152.473 0.526783 153.745 0 155.071 0H219C221.761 0 224 2.23858 224 5V13.9289C224 15.255 223.473 16.5268 222.536 17.4645L178.464 61.5355C177.527 62.4732 176.255 63 174.929 63H5C2.23858 63 0 60.7614 0 58L0 14Z" fill="url(#pattern0_3089_16323)"/>
+<defs>
+<pattern id="pattern0_3089_16323" patternUnits="userSpaceOnUse" patternTransform="matrix(3.4 0 0 6.8 0 0)" preserveAspectRatio="none" viewBox="0 0 3.4 6.8" width="1" height="1">
+<use xlink:href="#pattern0_3089_16323_inner" transform="translate(-3.4 0)"/>
+<g id="pattern0_3089_16323_inner">
+<circle cx="1" cy="1" r="1" fill="#EEEEEE"/>
+</g>
+<use xlink:href="#pattern0_3089_16323_inner" transform="translate(-1.7 3.4)"/>
+<use xlink:href="#pattern0_3089_16323_inner" transform="translate(1.7 3.4)"/>
+</pattern></defs>
+</svg>

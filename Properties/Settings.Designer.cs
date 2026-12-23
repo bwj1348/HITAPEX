@@ -82,6 +82,18 @@ namespace HITAPEX.Properties {
                 this["CloseMinimizedToTray"] = value;
             }
         }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool HighTorqueWarningDontShowAgain {
+            get {
+                return ((bool)(this["HighTorqueWarningDontShowAgain"]));
+            }
+            set {
+                this["HighTorqueWarningDontShowAgain"] = value;
+            }
+        }
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
+    <PackageReference Include="xunit" Version="2.6.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.4" PrivateAssets="all" />
+    <ProjectReference Include="../Installer.Core/Installer.Core.csproj" />
+    <Compile Include="../../Services/TelemetryPacer.cs;../../Services/TorqueStream.cs" />
+    <Compile Include="../../Services/TelemetryAPI.cs;../../Services/TorqueSnapshot.cs;../../Services/TelemetryPacketBuilder.cs" />
+    <Compile Include="../../Services/TelemetryParameter.cs;../../Services/TelemetrySupportService.cs;../../Services/TelemetryUdpSettingsService.cs;../../Services/TelemetryRpmTracker.cs" />
+    <Compile Include="../../Services/TelemetryConfigService.cs;../../Services/SteamInstallService.cs" />
+    <Content Include="../../Assets/TelemetryConfigs/eawrc/config.json" Link="Assets/TelemetryConfigs/eawrc/config.json" CopyToOutputDirectory="PreserveNewest"/>
+    <Compile Include="../../Models/GameItem.cs;../../Models/GameListConfig.cs;../../Models/UserGameData.cs;../../Services/GameProcessRegistry.cs" />
+    <EmbeddedResource Include="../../docs/遥测支持.csv" LogicalName="TelemetrySupport.csv" />
+    <Content Include="../../TelemetrySDK.dll" Link="TelemetrySDK.dll" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="../../Resources/Locales/*.json" Link="Locales/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+</Project>

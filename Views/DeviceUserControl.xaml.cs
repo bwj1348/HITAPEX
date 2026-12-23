@@ -2,10 +2,12 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Input;
 using HITAPEX.Models.Usb;
+using HITAPEX.Services;
 using HITAPEX.Views.DeviceParameters;
 
 namespace HITAPEX.Views;
@@ -102,6 +104,13 @@ public partial class DeviceUserControl : UserControl
         InitializeControls();
         SetupKeyboardShortcuts();
         SubscribeDeviceEvents();
+
+        // 每次切换到设备页时主动刷新一次设备端预设名，供标题栏弹窗直接读取缓存
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible)
+                _ = DevicePresetNameRefreshService.RefreshAllAsync();
+        };
     }
 
     /// <summary>创建三个设备参数子控件的实例</summary>
@@ -146,6 +155,10 @@ public partial class DeviceUserControl : UserControl
     /// <summary>键盘快捷键处理：1/2/3 切换子页，上/下箭头循环导航（仅限已连接的设备类型）</summary>
     private void DeviceUserControl_KeyDown(object sender, KeyEventArgs e)
     {
+        // 焦点在文本框等输入控件内时让出数字键与方向键，否则 1/2/3 会被快捷键拦截而打不进输入框
+        if (Keyboard.FocusedElement is TextBoxBase)
+            return;
+
         switch (e.Key)
         {
             case Key.D1:

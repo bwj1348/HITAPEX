@@ -1,9 +1,11 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -11,6 +13,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using HITAPEX.Helpers;
+using HITAPEX.Models;
 using HITAPEX.Models.Usb;
 using HITAPEX.Services;
 using HITAPEX.Services.Data.Api;
@@ -39,6 +42,9 @@ public partial class MainWindow : Window
 
     /// <summary>系统托盘图标实例（持有 Win32 句柄，需在 OnClosed 中释放）</summary>
     private TrayIcon? _trayIcon;
+
+    /// <summary>标题栏当前显示的游戏</summary>
+    private RunningGameInfo? _currentRunningGame;
 
     /// <summary>
     /// 防重入标志。为 true 时表示"未保存确认"对话框正在显示中，
@@ -152,6 +158,11 @@ public partial class MainWindow : Window
         // 3. 加载 XAML 编译后的 BAML → 构建视觉树 → 初始化 x:Name 字段
         InitializeComponent();
 
+        // 3.1 运行游戏弹窗的三行预设值文本，缓存变化时原地刷新
+        _presetValueTexts[DeviceType.Base] = BasePresetValueText;
+        _presetValueTexts[DeviceType.Wheel] = WheelPresetValueText;
+        _presetValueTexts[DeviceType.Pedal] = PedalPresetValueText;
+
         // 4. 订阅视图切换事件：顶级页面切换时统一播放淡入动效
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
 
@@ -218,6 +229,14 @@ public partial class MainWindow : Window
 
         // ── 初始化左下角用户信息区（根据当前登录状态显示默认图标/头像、游客/用户文字） ──
         RefreshLoginState();
+
+        // ── 订阅运行游戏变化：标题栏显示最近启动的游戏，悬停显示各设备当前预设 ──
+        if (App.GameProcessMonitor != null)
+        {
+            App.GameProcessMonitor.CurrentRunningGameChanged += OnCurrentRunningGameChanged;
+            UpdateRunningGameTitle(App.GameProcessMonitor.CurrentRunningGame);
+        }
+        DevicePresetStateService.Changed += OnDevicePresetStateChanged;
 
         // ── 自动缩放窗口内容以适配当前显示器工作区（1920×1200 @150% 等高分比场景） ──
         ApplyAutoScale();
@@ -292,7 +311,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>获取当前窗口所在显示器的可用工作区，换算为设备无关像素(DIP)。</summary>
-    private static System.Windows.Rect GetMonitorWorkAreaDips(Window window)
+    internal static System.Windows.Rect GetMonitorWorkAreaDips(Window window)
     {
         var dpi = VisualTreeHelper.GetDpi(window);
         double sx = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
@@ -331,6 +350,41 @@ public partial class MainWindow : Window
     // ════════════════════════════════════════════════════════════════
     //  左下角用户信息区
     // ════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// 用户名 Tooltip 的显示条件：仅当用户名因宽度不足被省略时才弹出；
+    /// 能完整显示时取消本次弹出。
+    /// </summary>
+    private void UserDisplayNameToolTipOpening(object sender, ToolTipEventArgs e)
+    {
+        if (!IsUserDisplayNameTrimmed())
+            e.Handled = true;
+    }
+
+    /// <summary>
+    /// 按当前字体测量用户名的自然宽度，与实际显示宽度比较，判断是否被 TextTrimming 省略。
+    /// </summary>
+    private bool IsUserDisplayNameTrimmed()
+    {
+        var text = UserDisplayNameText.Text;
+        if (string.IsNullOrEmpty(text) || UserDisplayNameText.ActualWidth <= 0)
+            return false;
+
+        var typeface = new Typeface(UserDisplayNameText.FontFamily,
+                                    UserDisplayNameText.FontStyle,
+                                    UserDisplayNameText.FontWeight,
+                                    UserDisplayNameText.FontStretch);
+        var formattedText = new FormattedText(text,
+                                              CultureInfo.CurrentUICulture,
+                                              UserDisplayNameText.FlowDirection,
+                                              typeface,
+                                              UserDisplayNameText.FontSize,
+                                              UserDisplayNameText.Foreground,
+                                              VisualTreeHelper.GetDpi(UserDisplayNameText).PixelsPerDip);
+
+        // 留 0.5px 容差，避免浮点误差把"刚好放得下"误判为省略
+        return formattedText.WidthIncludingTrailingWhitespace > UserDisplayNameText.ActualWidth + 0.5;
+    }
 
     /// <summary>
     /// 登录状态变化回调。事件可能来自后台线程（会话恢复的 fire-and-forget 任务），
@@ -377,10 +431,7 @@ public partial class MainWindow : Window
         var isLoggedIn = App.UserApi?.IsLoggedIn == true;
         var user = App.UserApi?.CurrentUser;
 
-        // 右侧上方文字：未登录"游客"，登录后"用户"
-        UserRoleText.Text = LocalizationService.Instance[isLoggedIn ? "Window.User" : "Window.Guest"];
-
-        // 下方名称：未登录"Guest Mode"，登录后显示用户名
+        // 名称：未登录"Guest Mode"，登录后显示用户名
         UserDisplayNameText.Text = isLoggedIn && user != null && !string.IsNullOrEmpty(user.Username)
             ? user.Username
             : LocalizationService.Instance["Window.GuestMode"];
@@ -402,7 +453,8 @@ public partial class MainWindow : Window
         var relativeUrl = user.Image?.Url;
         if (string.IsNullOrEmpty(relativeUrl))
         {
-            UserAvatarImage.Source = null;
+            // 无自定义头像时回退到默认头像 user.png
+            UserAvatarImage.Source = new BitmapImage(new Uri("pack://application:,,,/Assets/user.png"));
             return;
         }
 
@@ -845,12 +897,136 @@ public partial class MainWindow : Window
         base.OnStateChanged(e);
     }
 
+    /// <summary>标题栏弹窗中各设备类型的值文本，用于缓存更新时原地刷新。</summary>
+    private readonly Dictionary<DeviceType, TextBlock> _presetValueTexts = new();
+
+    /// <summary>运行游戏变化事件（后台线程）：封送到 UI 线程更新标题栏。</summary>
+    private void OnCurrentRunningGameChanged(RunningGameInfo? game)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(() => UpdateRunningGameTitle(game));
+            return;
+        }
+
+        UpdateRunningGameTitle(game);
+    }
+
+    /// <summary>更新标题栏运行游戏文本与可见性；无游戏时隐藏。</summary>
+    private void UpdateRunningGameTitle(RunningGameInfo? game)
+    {
+        _currentRunningGame = game;
+
+        if (RunningGameToolTip != null)
+            RunningGameToolTip.IsOpen = false;
+
+        if (game == null)
+        {
+            RunningGameTitlePanel.Visibility = Visibility.Collapsed;
+            CurrentRunningGameTitleText.Text = "";
+            return;
+        }
+
+        RunningGameTitlePanel.Visibility = Visibility.Visible;
+        CurrentRunningGameTitleText.Text = game.Name;
+    }
+
+    /// <summary>运行游戏弹窗与“正在游玩”文本之间的垂直间距（DIP）。</summary>
+    private const double RunningGameToolTipGap = 10;
+
+    /// <summary>鼠标进入运行游戏区域：在弹窗真正打开前先算好位置，避免首帧跳动。</summary>
+    private void RunningGameTitlePanel_MouseEnter(object sender, MouseEventArgs e)
+        => UpdateRunningGameToolTipPlacement();
+
+    /// <summary>弹窗定位：水平居中于整个软件窗口，垂直位于“正在游玩”文本下方 10px。</summary>
+    private void UpdateRunningGameToolTipPlacement()
+    {
+        if (!IsLoaded
+            || PresentationSource.FromVisual(this)?.CompositionTarget is not { } compositionTarget)
+        {
+            return;
+        }
+
+        // PointToScreen 返回物理像素，除以 DPI 缩放换算成弹窗定位使用的 DIP
+        var toDevice = compositionTarget.TransformToDevice;
+        var windowCenter = PointToScreen(new Point(ActualWidth / 2, 0));
+        var textBottom = CurrentRunningGameTitleText.PointToScreen(
+            new Point(0, CurrentRunningGameTitleText.ActualHeight));
+
+        RunningGameToolTip.HorizontalOffset =
+            windowCenter.X / toDevice.M11 - RunningGameToolTipContent.Width / 2;
+        RunningGameToolTip.VerticalOffset = textBottom.Y / toDevice.M22 + RunningGameToolTipGap;
+    }
+
+    /// <summary>悬停弹窗打开时直接读缓存填充三行预设值，不在打开瞬间发起协议读取。</summary>
+    private void RunningGameToolTip_Opened(object sender, RoutedEventArgs e)
+    {
+        if (_currentRunningGame == null)
+        {
+            RunningGameToolTip.IsOpen = false;
+            return;
+        }
+
+        UpdateRunningGameToolTipPlacement();
+
+        foreach (var (deviceType, valueText) in _presetValueTexts)
+            ApplyPresetValue(deviceType, valueText);
+    }
+
+    /// <summary>把设备预设缓存中的显示文本写入弹窗对应行的值文本。</summary>
+    private static void ApplyPresetValue(DeviceType deviceType, TextBlock valueText)
+    {
+        var (text, muted) = GetPresetDisplay(deviceType);
+        valueText.Text = text;
+        valueText.Foreground = new SolidColorBrush(muted
+            ? Color.FromRgb(0xEE, 0xEE, 0xEE)
+            : Color.FromRgb(0xEE, 0xEE, 0xEE));
+    }
+
+    private static (string Text, bool Muted) GetPresetDisplay(DeviceType deviceType)
+    {
+        var state = DevicePresetStateService.Get(deviceType);
+
+        if (state is not { Connected: true })
+            return (LocalizationService.Instance["Main.DeviceNotConnected"], true);
+
+        if (!string.IsNullOrWhiteSpace(state.PresetName))
+            return (state.PresetName, false);
+
+        return state.IsReading
+            ? (LocalizationService.Instance["Main.PresetReading"], true)
+            : (LocalizationService.Instance["Main.PresetUnknown"], true);
+    }
+
+    /// <summary>设备预设缓存变化（可能在后台线程触发）：弹窗打开时原地刷新对应行。</summary>
+    private void OnDevicePresetStateChanged(DeviceType deviceType)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(() => OnDevicePresetStateChanged(deviceType));
+            return;
+        }
+
+        if (RunningGameToolTip?.IsOpen != true)
+            return;
+
+        if (!_presetValueTexts.TryGetValue(deviceType, out var valueText))
+            return;
+
+        ApplyPresetValue(deviceType, valueText);
+    }
+
     /// <summary>
     /// 窗口关闭时释放托盘图标资源。
     /// 先调用基类完成 WPF 内部清理，再释放托盘图标的 Win32 非托管句柄。
     /// </summary>
     protected override void OnClosed(EventArgs e)
     {
+        if (App.GameProcessMonitor != null)
+            App.GameProcessMonitor.CurrentRunningGameChanged -= OnCurrentRunningGameChanged;
+
+        DevicePresetStateService.Changed -= OnDevicePresetStateChanged;
+
         base.OnClosed(e);
         _trayIcon?.Dispose();   // 释放 Shell_NotifyIcon 创建的托盘图标句柄
     }

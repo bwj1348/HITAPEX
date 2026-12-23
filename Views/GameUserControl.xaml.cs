@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -55,11 +55,14 @@ public partial class GameUserControl : UserControl
     private GameDataService? _gameDataService;
     private CancellationTokenSource? _loadGamesCts;
 
+    /// <summary>程序化同步开关状态时阻止 Checked/Unchecked 回写</summary>
+    private bool _isSyncingAutoApplyToggle;
+
+    /// <summary>程序化填充/恢复预设下拉框时阻止 SelectionChanged 回写</summary>
+    private bool _isPopulatingPresets;
+
     /// <summary>遥测设置的 UDP 转发目标条目集合。</summary>
     private readonly ObservableCollection<ForwardTargetRow> _forwardTargetRows = new();
-    
-    private DispatcherTimer? _telemetryAnimationTimer;
-    private int _packetCount = 0;
     
     private bool _isDraggingThumb = false;
     private Point _lastMousePosition;
@@ -82,13 +85,19 @@ public partial class GameUserControl : UserControl
         // 转发目标列表的数据源
         ForwardTargetItemsControl.ItemsSource = _forwardTargetRows;
 
-        // 遥测支持列表的数据源：按行排列（第 1 行=转速、车速……）
-        // 左列取偶数索引项(0,2,4…)，右列取奇数索引项(1,3,5…)
-        TelemetrySupportItemsControl.ItemsSource = TelemetrySupportRows.Where((_, i) => i % 2 == 0).ToList();
-        TelemetrySupportItemsControlRight.ItemsSource = TelemetrySupportRows.Where((_, i) => i % 2 == 1).ToList();
-
         // 页面卸载时保存当前 UDP 设置（应用退出/切页兜底）
         Unloaded += (_, _) => SaveCurrentUdpSettings();
+
+        // 页面重新可见时刷新预设列表并恢复当前游戏的选择（视图被缓存，不会再次触发 Loaded）
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible && _isInitialized)
+            {
+                PopulatePresetComboBoxes();
+                if (_selectedGame != null)
+                    RestorePresetSelectionsForGame(_selectedGame);
+            }
+        };
 
         InitializeDeviceConfigIcons();
     }
@@ -101,9 +110,8 @@ public partial class GameUserControl : UserControl
         // 订阅语言切换事件，以便动态更新游戏介绍文本
         LocalizationService.Instance.PropertyChanged += OnLanguageChanged;
 
-        InitializeGameList();
         PopulatePresetComboBoxes();
-        StartTelemetrySimulation();
+        InitializeGameList();
         UpdateScrollbarThumb();
         UpdateTelemetryContentFade();
 
@@ -350,8 +358,29 @@ public partial class GameUserControl : UserControl
     /// </summary>
     private async void OnGameDataStateChanged(GameDataState state)
     {
-        if (state == GameDataState.Loaded)
-            await Dispatcher.InvokeAsync(async () => await LoadGamesAsync());
+        if (state != GameDataState.Loaded)
+            return;
+
+        // 应用退出时 Dispatcher 会取消尚未执行的派发操作，此时直接跳过，
+        // 避免 async void 中抛出未被捕获的 TaskCanceledException。
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.HasShutdownStarted)
+            return;
+
+        try
+        {
+            // InvokeAsync 返回的内部 Task 需要显式 await，否则加载逻辑中的异常会被静默丢弃
+            var loadTask = await dispatcher.InvokeAsync(() => LoadGamesAsync());
+            await loadTask;
+        }
+        catch (OperationCanceledException)
+        {
+            // Dispatcher 关闭导致派发被取消，退出阶段无需处理
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[GameUI] 刷新游戏列表异常: {ex}");
+        }
     }
 
     /// <summary>
@@ -471,6 +500,15 @@ public partial class GameUserControl : UserControl
 
         // 按当前游戏刷新"遥测支持"列表
         ApplyTelemetrySupport(game);
+
+        // 同步"自动应用预设"开关到当前游戏
+        _isSyncingAutoApplyToggle = true;
+        AutoApplyPresetCheckBox.IsChecked = game.AutoApplyPreset;
+        AutoApplyPresetCheckBox.IsEnabled = true;
+        _isSyncingAutoApplyToggle = false;
+
+        // 恢复当前游戏的四类预设选择
+        RestorePresetSelectionsForGame(game);
     }
 
     /// <summary>
@@ -548,19 +586,14 @@ public partial class GameUserControl : UserControl
         TelemetryUdpSettingsService.Save(game.Id, settings);
     }
 
-    /// <summary>
-    /// 按当前选中游戏刷新"遥测支持"列表状态（数据来自嵌入资源 遥测支持_UI.csv）。
-    /// 矩阵中无该游戏（非遥测游戏）或解析失败时，全部参数显示"不支持"。
-    /// </summary>
+    // 保持原有 28 项的顺序，按行分配到左右两列。
     private void ApplyTelemetrySupport(GameItem game)
     {
-        var states = TelemetrySupportService.Load(game.Id);
-        foreach (var row in TelemetrySupportRows)
-        {
-            row.IsSupported = states != null && states.TryGetValue(row.CsvName, out var supported)
-                ? supported
-                : false;
-        }
+        var table = TelemetrySupportService.Load(game.Id);
+        var rows = TelemetryParameter.All.Select(p => new TelemetrySupportRow(
+            LocalizationService.Instance[p.LocKey], p.IsSupported(table))).ToArray();
+        TelemetrySupportItemsControl.ItemsSource = rows.Where((_, index) => index % 2 == 0).ToArray();
+        TelemetrySupportItemsControlRight.ItemsSource = rows.Where((_, index) => index % 2 == 1).ToArray();
     }
 
     // ═══════════════════════════════════════════════════
@@ -688,6 +721,7 @@ public partial class GameUserControl : UserControl
 
         if (_selectedGame == null) return;
 
+        SaveCurrentUdpSettings();
         var success = TelemetryConfigService.ApplyConfig(_selectedGame);
         if (success)
         {
@@ -920,12 +954,18 @@ public partial class GameUserControl : UserControl
         // 启动前保存当前 UDP 设置，确保本次启动应用最新的监听端口/转发目标
         SaveCurrentUdpSettings();
 
-        ApplyPresetsIfAutoApplyEnabled();
+        var game = _selectedGame;
+        if (game == null) return;
 
-        var mode = _selectedGame?.LaunchMode == LaunchModeUdf.CustomPath ? LaunchMode.CustomPath : LaunchMode.Steam;
-        if (GameLauncher.Launch(_selectedGame, mode))
+        var presetResult = ApplyPresetsForGame(game);
+
+        var mode = game.LaunchMode == LaunchModeUdf.CustomPath ? LaunchMode.CustomPath : LaunchMode.Steam;
+        if (GameLauncher.Launch(game, mode))
         {
-            _gameDataService?.SaveUserData(_selectedGame);
+            if (presetResult != null)
+                App.GameProcessMonitor?.MarkLaunchHandledByApp(game.Id, presetResult.PendingDeviceTypes);
+
+            _gameDataService?.SaveUserData(game);
             return;
         }
 
@@ -994,214 +1034,26 @@ public partial class GameUserControl : UserControl
     }
 
     /// <summary>
-    /// 自动应用预设复选框状态变化处理。
+    /// 自动应用预设复选框状态变化处理：保存到当前游戏。
     /// </summary>
     private void AutoApplyPreset_Changed(object sender, RoutedEventArgs e)
     {
-        // 状态由 AutoApplyPresetCheckBox.IsChecked 实时反映，无需额外处理
+        if (_isSyncingAutoApplyToggle || _selectedGame == null)
+            return;
+
+        _selectedGame.AutoApplyPreset = AutoApplyPresetCheckBox.IsChecked == true;
+        _gameDataService?.SaveUserData(_selectedGame);
     }
 
     /// <summary>
-    /// 游戏启动时，若"自动应用预设"开关打开，则将四个下拉框中选中的预设下发到对应设备。
+    /// 游戏启动前按该游戏的开关状态应用预设；返回结果供启动成功后登记去重标记。
     /// </summary>
-    private void ApplyPresetsIfAutoApplyEnabled()
+    private static PresetApplyResult? ApplyPresetsForGame(GameItem? game)
     {
-        if (AutoApplyPresetCheckBox?.IsChecked != true)
-            return;
+        if (game?.AutoApplyPreset != true)
+            return null;
 
-        ApplySinglePresetFromComboBox(BasePresetComboBox, Models.Usb.DeviceType.Base);
-        ApplySinglePresetFromComboBox(WheelPresetComboBox, Models.Usb.DeviceType.Wheel);
-        ApplySinglePresetFromComboBox(PedalPresetComboBox, Models.Usb.DeviceType.Pedal);
-        ApplySinglePresetFromComboBox(ShifterPresetComboBox, Models.Usb.DeviceType.Shifter);
-    }
-
-    /// <summary>
-    /// 从指定下拉框获取选中的预设，并下发到对应类型的已连接设备。
-    /// </summary>
-    private static void ApplySinglePresetFromComboBox(ComboBox comboBox, Models.Usb.DeviceType deviceType)
-    {
-        if (comboBox.SelectedItem is not ComboBoxItem item || item.Tag is not PresetItem preset)
-            return;
-
-        // 查找对应设备类型的已连接设备
-        var connectedDevices = App.UsbManager?.ConnectedDevices
-            ?? System.Collections.ObjectModel.ReadOnlyCollection<UsbDeviceInfo>.Empty;
-
-        var targetDevice = connectedDevices.FirstOrDefault(d =>
-        {
-            var descriptor = DeviceRegistry.FindByVidPid(d.Vid, d.Pid);
-            return descriptor != null && descriptor.DeviceType == deviceType
-                   && descriptor.IsNormalMode(d.Vid, d.Pid);
-        });
-
-        if (targetDevice == null)
-        {
-            Debug.WriteLine($"[GameUI] 未找到已连接的{deviceType}设备，跳过预设应用: {preset.Name}");
-            return;
-        }
-
-        try
-        {
-            switch (deviceType)
-            {
-                case Models.Usb.DeviceType.Pedal when preset.PedalParameters != null:
-                    ApplyPedalPreset(targetDevice, preset);
-                    break;
-                case Models.Usb.DeviceType.Wheel when preset.WheelParameters != null:
-                    ApplyWheelPreset(targetDevice, preset);
-                    break;
-                case Models.Usb.DeviceType.Base when preset.BaseParameters != null:
-                    ApplyBasePreset(targetDevice, preset);
-                    break;
-                // Shifter 的预设快照模型尚未实现，暂跳过
-                default:
-                    Debug.WriteLine($"[GameUI] {deviceType} 预设应用尚未实现或参数为空: {preset.Name}");
-                    return;
-            }
-
-            // 下发预设名称到设备
-            if (App.ProtocolService != null)
-                App.ProtocolService.SetPresetName(targetDevice.DeviceKey, deviceType, preset.Name);
-
-            Debug.WriteLine($"[GameUI] 预设已应用到{deviceType}设备: {preset.Name}");
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[GameUI] 应用预设失败 ({deviceType}): {ex.Message}");
-        }
-    }
-
-    /// <summary>将踏板预设参数下发到设备</summary>
-    private static void ApplyPedalPreset(UsbDeviceInfo device, PresetItem preset)
-    {
-        if (App.UsbManager == null || preset.PedalParameters == null) return;
-
-        var p = preset.PedalParameters;
-        var clutchPoints = new byte[]
-        {
-            p.ClutchPoint1Y, p.ClutchPoint1X,
-            p.ClutchPoint2Y, p.ClutchPoint2X,
-            p.ClutchPoint3Y, p.ClutchPoint3X,
-            p.ClutchPoint4Y, p.ClutchPoint4X,
-        };
-        var brakePoints = new byte[]
-        {
-            p.BrakePoint1Y, p.BrakePoint1X,
-            p.BrakePoint2Y, p.BrakePoint2X,
-            p.BrakePoint3Y, p.BrakePoint3X,
-            p.BrakePoint4Y, p.BrakePoint4X,
-        };
-        var throttlePoints = new byte[]
-        {
-            p.ThrottlePoint1Y, p.ThrottlePoint1X,
-            p.ThrottlePoint2Y, p.ThrottlePoint2X,
-            p.ThrottlePoint3Y, p.ThrottlePoint3X,
-            p.ThrottlePoint4Y, p.ThrottlePoint4X,
-        };
-
-        var cmd = DeviceProtocolService.BuildSetPedalParametersCommand(
-            p.ClutchDirection, clutchPoints, p.ClutchDeadZoneFront, p.ClutchDeadZoneRear,
-            p.BrakeDirection, brakePoints, p.BrakeDeadZoneFront, p.BrakeDeadZoneRear,
-            p.ThrottleDirection, throttlePoints, p.ThrottleDeadZoneFront, p.ThrottleDeadZoneRear);
-
-        App.UsbManager.SendToDevice(device.DeviceKey, cmd);
-    }
-
-    /// <summary>将面盘预设参数下发到设备（6 条协议命令）</summary>
-    private static void ApplyWheelPreset(UsbDeviceInfo device, PresetItem preset)
-    {
-        if (App.UsbManager == null || preset.WheelParameters == null) return;
-
-        var s = preset.WheelParameters;
-
-        // 0x2103 转速灯基础模式
-        var rpmLedColors = new byte[12][];
-        for (int i = 0; i < 12; i++)
-        {
-            var idx = Math.Clamp(s.RpmColors[i], 0, 8);
-            rpmLedColors[i] = (byte[])DeviceProtocolService.ColorIndexToRgb[idx].Clone();
-        }
-        var cmd1 = DeviceProtocolService.BuildSetWheelRpmBaseModeCommand(
-            (byte)s.RpmBaseLightMode, (byte)s.RpmBaseLightSpeed, rpmLedColors);
-        App.UsbManager.SendToDevice(device.DeviceKey, cmd1);
-
-        // 0x2104 转速灯转速指示
-        var triggerValues = new ushort[12];
-        var triggerLedColors = new byte[12][];
-        for (int i = 0; i < 12; i++)
-        {
-            triggerValues[i] = (ushort)s.RpmValues[i];
-            var ci = Math.Clamp(s.RpmColors[i], 0, 8);
-            triggerLedColors[i] = (byte[])DeviceProtocolService.ColorIndexToRgb[ci].Clone();
-        }
-        var cmd2 = DeviceProtocolService.BuildSetWheelRpmIndicatorCommand(
-            (byte)s.RpmDisplayMode, triggerValues, triggerLedColors);
-        App.UsbManager.SendToDevice(device.DeviceKey, cmd2);
-
-        // 0x2105 转速灯模式属性
-        var strobeColorIdx = Math.Clamp(s.RpmStrobeColor, 0, 8);
-        var strobeColor = DeviceProtocolService.ColorIndexToRgb[strobeColorIdx];
-        var cmd3 = DeviceProtocolService.BuildSetWheelRpmModeCommand(
-            (byte)s.RpmBrightness, (byte)(s.RpmTelemetryEnabled ? 0 : 1), (byte)s.RpmLightMode,
-            (byte)s.RpmStrobeMode, (byte)s.RpmSpeed,
-            strobeColor[0], strobeColor[1], strobeColor[2], (byte)s.RpmCapValue);
-        App.UsbManager.SendToDevice(device.DeviceKey, cmd3);
-
-        // 0x2106 按键灯全局属性
-        var unifiedColorIdx = Math.Clamp(s.GlobalKeyColor, 0, 8);
-        var unifiedColor = DeviceProtocolService.ColorIndexToRgb[unifiedColorIdx];
-        var cmd4 = DeviceProtocolService.BuildSetWheelButtonLightGlobalCommand(
-            (byte)(s.KeyColorEnabled ? 1 : 0), (byte)s.KeyBrightness,
-            unifiedColor[0], unifiedColor[1], unifiedColor[2]);
-        App.UsbManager.SendToDevice(device.DeviceKey, cmd4);
-
-        // 0x2107 按键灯单独效果（14 个可调按键）
-        for (int adjIdx = 0; adjIdx < 14; adjIdx++)
-        {
-            var btnColorIdx = Math.Clamp(s.ButtonColors[adjIdx], 0, 8);
-            var btnColor = DeviceProtocolService.ColorIndexToRgb[btnColorIdx];
-            var telemetryFunc = s.ButtonTelemetryEnabled[adjIdx]
-                ? (byte)(s.ButtonTelemetryFunc[adjIdx] + 1) : (byte)0;
-            var flashSpeed = s.ButtonTelemetryLightEffect[adjIdx] == 0
-                ? (byte)0xFF : (byte)s.ButtonSpeeds[adjIdx];
-            var tcIdx = Math.Clamp(s.ButtonTelemetryTriggerColor[adjIdx], 0, 8);
-            var tcColor = DeviceProtocolService.ColorIndexToRgb[tcIdx];
-
-            var cmd5 = DeviceProtocolService.BuildSetWheelButtonLightCommand(
-                (byte)adjIdx, btnColor[0], btnColor[1], btnColor[2],
-                telemetryFunc, flashSpeed, tcColor[0], tcColor[1], tcColor[2]);
-            App.UsbManager.SendToDevice(device.DeviceKey, cmd5);
-        }
-
-        // 0x2108 睡眠和拨片
-        var sleepTime = s.SleepLightDuration switch
-        {
-            0 => (byte)1, 1 => (byte)2, 2 => (byte)3, 3 => (byte)4, 4 => (byte)5, 5 => (byte)0, _ => (byte)5
-        };
-        var sleepEffect = s.StandbyLightEffect == 0 ? (byte)1 : (byte)0;
-        var clutchPaddleMode = s.ClutchMode switch
-        {
-            0 => (byte)1, 1 => (byte)0, 2 => (byte)2, _ => (byte)0
-        };
-        var cmd6 = DeviceProtocolService.BuildSetWheelSleepAndPaddleCommand(
-            sleepTime, sleepEffect, (byte)s.GlobalFlashSpeed,
-            clutchPaddleMode, (byte)Math.Round(s.ClutchPointValue));
-        App.UsbManager.SendToDevice(device.DeviceKey, cmd6);
-    }
-
-    /// <summary>将基座预设参数下发到设备（0x2101 协议）</summary>
-    private static void ApplyBasePreset(UsbDeviceInfo device, PresetItem preset)
-    {
-        if (App.UsbManager == null || preset.BaseParameters == null) return;
-
-        var p = preset.BaseParameters;
-        var cmd = DeviceProtocolService.BuildSetBaseParametersCommand(
-            p.MaxSteeringAngle, p.LimitRigidity, p.MaxSpeed, p.SmoothLevel,
-            p.ForceStrength, p.MechInertia, p.MechCentering, p.MechDamping,
-            p.MechFriction, p.GameInertia, p.GameElastic, p.GameDamping,
-            p.GameFriction, p.GameInertiaStr, p.HandsOffProtect, p.ForceReverse);
-
-        App.UsbManager.SendToDevice(device.DeviceKey, cmd);
+        return PresetApplyService.ApplyForGame(game.Id);
     }
 
     /// <summary>
@@ -1234,10 +1086,16 @@ public partial class GameUserControl : UserControl
                 dialog.Hide();
                 if (_selectedGame != null)
                 {
-                    ApplyPresetsIfAutoApplyEnabled();
-                    var mode = _selectedGame?.LaunchMode == LaunchModeUdf.CustomPath ? LaunchMode.CustomPath : LaunchMode.Steam;
-                    if (GameLauncher.Launch(_selectedGame, mode))
-                        _gameDataService?.SaveUserData(_selectedGame);
+                    var game = _selectedGame;
+                    var presetResult = ApplyPresetsForGame(game);
+                    var mode = game.LaunchMode == LaunchModeUdf.CustomPath ? LaunchMode.CustomPath : LaunchMode.Steam;
+                    if (GameLauncher.Launch(game, mode))
+                    {
+                        if (presetResult != null)
+                            App.GameProcessMonitor?.MarkLaunchHandledByApp(game.Id, presetResult.PendingDeviceTypes);
+
+                        _gameDataService?.SaveUserData(game);
+                    }
                 }
             }, isPrimary: true);
 
@@ -1419,11 +1277,14 @@ public partial class GameUserControl : UserControl
         {
             SelectGame(gameItem);
 
-            ApplyPresetsIfAutoApplyEnabled();
+            var presetResult = ApplyPresetsForGame(gameItem);
 
             var mode = _selectedGame?.LaunchMode == LaunchModeUdf.CustomPath ? LaunchMode.CustomPath : LaunchMode.Steam;
             if (GameLauncher.Launch(gameItem, mode))
             {
+                if (presetResult != null)
+                    App.GameProcessMonitor?.MarkLaunchHandledByApp(gameItem.Id, presetResult.PendingDeviceTypes);
+
                 _gameDataService?.SaveUserData(gameItem);
                 return;
             }
@@ -1569,78 +1430,6 @@ public partial class GameUserControl : UserControl
     }
 
     // ═══════════════════════════════════════════════════
-    // 遥测数据模拟 — 监听遥测服务事件并定时刷新状态
-    // ═══════════════════════════════════════════════════
-
-    /// <summary>
-    /// 启动遥测数据模拟：订阅遥测服务的启动/停止/发包事件，
-    /// 并启动 500ms 定时器用于周期性刷新 UI 状态。
-    /// </summary>
-    private void StartTelemetrySimulation()
-    {
-        var telemetryService = App.TelemetryService;
-        if (telemetryService == null) return;
-
-        // 订阅遥测启动事件
-        telemetryService.OnStarted += gameId =>
-        {
-            Dispatcher.BeginInvoke(() =>
-            {
-                Debug.WriteLine($"[GameUI] 遥测已启动, GameId={gameId}");
-            });
-        };
-
-        // 订阅遥测停止事件，重置发包计数
-        telemetryService.OnStopped += () =>
-        {
-            Dispatcher.BeginInvoke(() =>
-            {
-                _packetCount = 0;
-                Debug.WriteLine("[GameUI] 遥测已停止");
-            });
-        };
-
-        // 订阅连接状态变化事件（轻量：仅日志，供后续 UI 状态灯扩展）
-        telemetryService.OnStatusChanged += status =>
-        {
-            Dispatcher.BeginInvoke(() =>
-            {
-                var conn = (TelemetryAPI.TelemetryConnState)status.connState;
-                Debug.WriteLine($"[GameUI] 遥测连接状态: {conn}, dataAgeMs={status.dataAgeMs}, lastError={status.lastError}");
-            });
-        };
-
-        // 订阅遥测发包事件
-        // OnPacketsDispatched 在后台线程中触发，需要通过 Dispatcher 调度到 UI 线程更新计数
-        telemetryService.OnPacketsDispatched += _ =>
-        {
-            Dispatcher.BeginInvoke(() =>
-            {
-                _packetCount++;
-            });
-        };
-
-        // 启动遥测状态刷新定时器，每 500ms 触发一次
-        _telemetryAnimationTimer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(500)
-        };
-        _telemetryAnimationTimer.Tick += (_, _) =>
-        {
-            // 定期刷新遥测状态（如有 UI 绑定可在此更新）
-        };
-        _telemetryAnimationTimer.Start();
-    }
-
-    /// <summary>
-    /// 遥测动画定时器 Tick 事件处理（已废弃，保留用于兼容）。
-    /// </summary>
-    private void TelemetryAnimationTimer_Tick(object? sender, EventArgs e)
-    {
-        // 此方法不再使用，遥测数据由 TelemetryService 后台线程驱动
-    }
-
-    // ═══════════════════════════════════════════════════
     // 悬停（Hover）效果 — 鼠标进入/移出时平移后续卡片
     // ═══════════════════════════════════════════════════
 
@@ -1740,6 +1529,7 @@ public partial class GameUserControl : UserControl
         if (e.PropertyName == null) // null 表示全部属性刷新（SetLanguage 触发）
         {
             UpdateGameDescription();
+            if (_selectedGame != null) ApplyTelemetrySupport(_selectedGame);
             // 延迟更新：等布局完成（内容层文本已变化、ActualWidth 已定）后再重绘背景
             Dispatcher.BeginInvoke(new Action(UpdateTelemetryButtonShape), DispatcherPriority.Loaded);
         }
@@ -1786,24 +1576,31 @@ public partial class GameUserControl : UserControl
 
     /// <summary>
     /// 从 PresetService 加载官方和个人预设，填充四个设备类型的预设下拉框。
-    /// 每个下拉框首个选项为 "Default"（设备内置默认预设），
-    /// 随后按官方预设 → 个人预设的顺序列出所有可用预设。
+    /// 顺序为官方预设 → 个人预设；具体选中项由当前游戏保存的选择恢复。
     /// </summary>
     private void PopulatePresetComboBoxes()
     {
         if (App.PresetService == null) return;
 
-        PopulateSinglePresetComboBox(BasePresetComboBox, Models.Usb.DeviceType.Base);
-        PopulateSinglePresetComboBox(WheelPresetComboBox, Models.Usb.DeviceType.Wheel);
-        PopulateSinglePresetComboBox(PedalPresetComboBox, Models.Usb.DeviceType.Pedal);
-        PopulateSinglePresetComboBox(ShifterPresetComboBox, Models.Usb.DeviceType.Shifter);
+        _isPopulatingPresets = true;
+        try
+        {
+            PopulateSinglePresetComboBox(BasePresetComboBox, DeviceType.Base);
+            PopulateSinglePresetComboBox(WheelPresetComboBox, DeviceType.Wheel);
+            PopulateSinglePresetComboBox(PedalPresetComboBox, DeviceType.Pedal);
+            PopulateSinglePresetComboBox(ShifterPresetComboBox, DeviceType.Shifter);
+        }
+        finally
+        {
+            _isPopulatingPresets = false;
+        }
     }
 
     /// <summary>
     /// 为单个 ComboBox 填充预设列表。
     /// 按官方预设、个人预设的顺序列出所有可用预设，不设默认选中项。
     /// </summary>
-    private static void PopulateSinglePresetComboBox(ComboBox comboBox, Models.Usb.DeviceType deviceType)
+    private static void PopulateSinglePresetComboBox(ComboBox comboBox, DeviceType deviceType)
     {
         var items = comboBox.Items;
         items.Clear();
@@ -1830,23 +1627,102 @@ public partial class GameUserControl : UserControl
             });
         }
 
-        // 不设默认选中项，下拉框为空显示
+        // 不设默认选中项，由 RestorePresetSelectionsForGame 恢复
         comboBox.SelectedIndex = -1;
     }
 
     /// <summary>
-    /// 预设下拉框选择变更的统一处理入口。
-    /// 当 AutoApplyPreset 开启时，选中的预设将在游戏启动时自动应用到对应设备。
+    /// 恢复指定游戏保存的四类预设选择；找不到对应预设时置空。
+    /// </summary>
+    private void RestorePresetSelectionsForGame(GameItem game)
+    {
+        if (_gameDataService == null) return;
+
+        var selections = _gameDataService.GetPresetSelections(game.Id);
+
+        _isPopulatingPresets = true;
+        try
+        {
+            RestoreSinglePresetComboBox(BasePresetComboBox, DeviceType.Base, selections);
+            RestoreSinglePresetComboBox(WheelPresetComboBox, DeviceType.Wheel, selections);
+            RestoreSinglePresetComboBox(PedalPresetComboBox, DeviceType.Pedal, selections);
+            RestoreSinglePresetComboBox(ShifterPresetComboBox, DeviceType.Shifter, selections);
+        }
+        finally
+        {
+            _isPopulatingPresets = false;
+        }
+    }
+
+    /// <summary>
+    /// 在单个下拉框中按 Name + IsPersonal 匹配并恢复选中项；匹配失败时置空。
+    /// </summary>
+    private static void RestoreSinglePresetComboBox(
+        ComboBox comboBox,
+        DeviceType deviceType,
+        IReadOnlyDictionary<DeviceType, PresetSelectionEntry> selections)
+    {
+        comboBox.SelectedIndex = -1;
+
+        if (!selections.TryGetValue(deviceType, out var entry))
+            return;
+
+        foreach (var obj in comboBox.Items)
+        {
+            if (obj is ComboBoxItem { Tag: PresetItem preset }
+                && preset.Name == entry.Name
+                && preset.IsPersonal == entry.IsPersonal)
+            {
+                comboBox.SelectedItem = obj;
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 获取下拉框对应的设备类型。
+    /// </summary>
+    private static DeviceType? GetDeviceTypeForComboBox(ComboBox comboBox) => comboBox.Name switch
+    {
+        "BasePresetComboBox" => DeviceType.Base,
+        "WheelPresetComboBox" => DeviceType.Wheel,
+        "PedalPresetComboBox" => DeviceType.Pedal,
+        "ShifterPresetComboBox" => DeviceType.Shifter,
+        _ => null
+    };
+
+    /// <summary>
+    /// 预设下拉框选择变更：按当前游戏保存该设备类型的选择。
+    /// 实际预设下发由游戏启动流程触发。
     /// </summary>
     private void PresetComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        // 预设选择变更时的逻辑：
-        // - 仅记录选中项；实际预设应用由游戏启动流程（LaunchGameButton_Click）触发
-        // - 启动时根据 AutoApplyPresetCheckBox 状态决定是否下发预设到设备
-        if (sender is ComboBox comboBox && comboBox.SelectedItem is ComboBoxItem item)
+        if (_isPopulatingPresets)
+            return;
+
+        if (sender is not ComboBox comboBox || _selectedGame == null || _gameDataService == null)
+            return;
+
+        var deviceType = GetDeviceTypeForComboBox(comboBox);
+        if (deviceType == null)
+            return;
+
+        if (comboBox.SelectedItem is ComboBoxItem item && item.Tag is PresetItem preset)
         {
-            var presetName = item.Content?.ToString() ?? "Default";
-            System.Diagnostics.Debug.WriteLine($"[GameUI] 预设选择变更: {comboBox.Name} -> {presetName}");
+            _gameDataService.SetPresetSelection(_selectedGame.Id, deviceType.Value,
+                new PresetSelectionEntry
+                {
+                    Name = preset.Name,
+                    IsPersonal = preset.IsPersonal
+                });
+
+            System.Diagnostics.Debug.WriteLine(
+                $"[GameUI] 预设选择变更: game={_selectedGame.Id}, {comboBox.Name} -> {preset.Name} (personal={preset.IsPersonal})");
+        }
+        else
+        {
+            _gameDataService.SetPresetSelection(_selectedGame.Id, deviceType.Value, null);
+            System.Diagnostics.Debug.WriteLine($"[GameUI] 预设选择已清除: game={_selectedGame.Id}, {comboBox.Name}");
         }
     }
 
@@ -1933,44 +1809,10 @@ public partial class GameUserControl : UserControl
 
     private void ConfigTabControl_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-
+        if (e.OriginalSource == ConfigTabControl && e.RemovedItems.Contains(TelemetrySettingsTabItem))
+            SaveCurrentUdpSettings();
     }
 
-    /// <summary>
-    /// "遥测支持"列表参数（顺序固定，与遥测数据包字段对应）。
-    /// IsSupported 由 TelemetrySupportService 按当前选中游戏从 遥测支持_UI.csv 驱动。
-    /// </summary>
-    internal static readonly IReadOnlyList<TelemetrySupportRow> TelemetrySupportRows =
-    [
-        new("Telemetry.Rpm", "转速"),                       // 转速
-        new("Telemetry.Speed", "车速"),                     // 车速
-        new("Telemetry.Gear", "档位"),                      // 档位
-        new("Telemetry.PitLimiter", "维修区限速器"),        // 维修区限速器
-        new("Telemetry.BrakeTravel", "刹车行程"),           // 刹车行程
-        new("Telemetry.ThrottleTravel", "油门行程"),        // 油门行程
-        new("Telemetry.ClutchTravel", "离合行程"),          // 离合行程
-        new("Telemetry.DriverRanking", "排名"),             // 排名
-        new("Telemetry.CurrentLapTime", "当前圈速"),        // 当前圈速
-        new("Telemetry.PreviousLapTime", "上一圈速"),       // 上一圈速
-        new("Telemetry.FastestLapTime", "最快圈速"),        // 最快圈速
-        new("Telemetry.Drs", "DRS"),                        // DRS
-        new("Telemetry.Tc", "TC"),                          // TC
-        new("Telemetry.Abs", "ABS"),                        // ABS
-        new("Telemetry.TcCut", "TC cut"),                   // TC cut
-        new("Telemetry.WheelLocked", "车辆抱死"),           // 车辆抱死
-        new("Telemetry.WheelSlipping", "车辆打滑"),         // 车辆打滑
-        new("Telemetry.Flags", "旗语"),                     // 旗语
-        new("Telemetry.TireTemperature", "胎温"),           // 胎温
-        new("Telemetry.TirePressure", "胎压"),              // 胎压
-        new("Telemetry.TireWear", "轮胎磨损"),              // 轮胎磨损
-        new("Telemetry.BrakeTemperature", "刹车温度"),      // 刹车温度
-        new("Telemetry.TurboPressure", "涡轮压力"),         // 涡轮压力
-        new("Telemetry.Ers", "ERS"),                        // ERS
-        new("Telemetry.FuelLevel", "油量"),                 // 油量
-        new("Telemetry.WaterTemperature", "水温"),          // 水温
-        new("Telemetry.OilTemperature", "油温"),            // 油温
-        new("Telemetry.EngineMap", "发动机模式（Engine Map）"), // 发动机模式（Engine Map）
-    ];
 }
 
 /// <summary>
@@ -2010,61 +1852,8 @@ internal sealed class ForwardTargetRow : INotifyPropertyChanged
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }
 
-/// <summary>
-/// "遥测支持"列表中单个参数条目。
-/// Name / SupportText 随语言切换自动刷新（订阅 LocalizationService.PropertyChanged）；
-/// IsSupported 由 TelemetrySupportService 按当前选中游戏驱动。
-/// </summary>
-internal sealed class TelemetrySupportRow : INotifyPropertyChanged
+internal sealed record TelemetrySupportRow(string Name, bool IsSupported)
 {
-    /// <summary>本地化资源 key（如 Telemetry.Rpm），用于跨语言切换刷新</summary>
-    public string LocKey { get; }
-
-    /// <summary>遥测支持_UI.csv 中的行名（用于匹配矩阵数据）</summary>
-    public string CsvName { get; }
-
-    private bool _isSupported;
-
-    /// <summary>该参数当前是否被支持（默认支持；按游戏从 CSV 矩阵加载）</summary>
-    public bool IsSupported
-    {
-        get => _isSupported;
-        set
-        {
-            if (_isSupported != value)
-            {
-                _isSupported = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(SupportText));
-            }
-        }
-    }
-
-    /// <summary>参数名（当前语言文本）</summary>
-    public string Name => LocalizationService.Instance[LocKey];
-
-    /// <summary>支持状态文本（当前语言：支持 / 不支持）</summary>
-    public string SupportText =>
-        IsSupported
-            ? LocalizationService.Instance["Telemetry.Supported"]
-            : LocalizationService.Instance["Telemetry.NotSupported"];
-
-    public TelemetrySupportRow(string locKey, string csvName, bool isSupported = true)
-    {
-        LocKey = locKey;
-        CsvName = csvName;
-        _isSupported = isSupported;
-
-        // 语言切换时刷新 Name / SupportText
-        LocalizationService.Instance.PropertyChanged += (_, _) =>
-        {
-            OnPropertyChanged(nameof(Name));
-            OnPropertyChanged(nameof(SupportText));
-        };
-    }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
-        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    public string SupportText => LocalizationService.Instance[
+        IsSupported ? "Telemetry.Supported" : "Telemetry.NotSupported"];
 }

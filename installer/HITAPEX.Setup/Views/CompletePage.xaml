@@ -1,0 +1,25 @@
+<UserControl x:Class="HITAPEX.Setup.Views.CompletePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lex="clr-namespace:HITAPEX.Setup.Helpers">
+    <Grid Margin="48,32">
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520">
+            <Grid Width="96" Height="96" HorizontalAlignment="Center">
+                <Path Data="M48 0L95.4 26.5V86.5L48 96L0.6 86.5V26.5L48 0Z" Fill="#1E5C2E"/>
+                <Path Data="M20 50L40 68L76 32" Stroke="#7CF29C" StrokeThickness="7"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Fill="Transparent"/>
+            </Grid>
+
+            <TextBlock Text="{lex:Loc Setup.Complete.Title}" FontSize="34" FontWeight="Bold"
+                       Foreground="#EEEEEE" HorizontalAlignment="Center" Margin="0,22,0,0"/>
+            <TextBlock Text="{Binding TargetDir}" FontSize="13" Foreground="#9AA0AB"
+                       HorizontalAlignment="Center" Margin="0,12,0,0" TextTrimming="CharacterEllipsis"/>
+
+            <Button x:Name="LaunchButton" Style="{StaticResource PrimaryButtonStyle}"
+                    Width="220" Height="46" FontSize="17"
+                    HorizontalAlignment="Center" Margin="0,32,0,0"
+                    Content="{lex:Loc Setup.Complete.Launch}"
+                    Click="LaunchBtn_Click"/>
+        </StackPanel>
+    </Grid>
+</UserControl>

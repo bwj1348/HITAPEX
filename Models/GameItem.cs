@@ -82,6 +82,9 @@ public class GameItem : INotifyPropertyChanged
     /// <summary>最后启动时间戳（DateTime 类型）。<see cref="GameLauncher"/> 在启动成功后记录，用于排序</summary>
     public DateTime? LastLaunchTime { get; set; }
 
+    /// <summary>是否在启动本游戏时自动应用预设（按游戏独立，持久化到本地）</summary>
+    public bool AutoApplyPreset { get; set; }
+
     // ════════════════════════════════════════════════════════════════
     //  用户操作属性（含变更通知）
     // ════════════════════════════════════════════════════════════════

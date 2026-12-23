@@ -17,6 +17,7 @@ using HITAPEX.Models.Usb;
 using HITAPEX.Services;
 using HITAPEX.Services.Data;
 using HITAPEX.Services.Data.Api;
+using HITAPEX.Services.Usb;
 using SharpVectors.Converters;
 
 namespace HITAPEX.Views;
@@ -84,20 +85,16 @@ public partial class HomeUserControl : UserControl
     // 字段 — 力反馈仪表
     // ═══════════════════════════════════════════════════════════════
     private double _forceFeedbackValue = 75;
-    private DispatcherTimer? _forceFeedbackAnimationTimer;
-    private Random? _random;
 
     // ═══════════════════════════════════════════════════════════════
     // 字段 — 温度仪表
     // ═══════════════════════════════════════════════════════════════
     private Path[]? _temperatureBlocks;
     private double _temperatureValue = 0;
-    private DispatcherTimer? _temperatureAnimationTimer;
-    private bool _temperatureIncreasing = true;
     
     // —— 方向盘常量 ——
     // 34 段刻度围绕圆心排列（360°/34 ≈ 10.59° 间隔），模拟 ±900° 转向范围
-    // 顶部一段使用粗刻度（27.52 宽），上半部分为红色区域，下半部分为暗红色区域
+    // 左右（3/9 点）两段使用粗刻度（27.52 宽）；下半圈亮红、上半圈暗红构成默认姿态
     private const int SteeringWheelSegmentCount = 34;
     private const double SteeringWheelRadius = 60;
     private const double SteeringWheelSegmentWidth = 16.51;
@@ -115,17 +112,64 @@ public partial class HomeUserControl : UserControl
     // ═══════════════════════════════════════════════════════════════
     private Rectangle[]? _steeringWheelSegments;
     private double _steeringAngle = 0;
-    private DispatcherTimer? _steeringAnimationTimer;
-    private bool _steeringIncreasing = true;
 
     // ═══════════════════════════════════════════════════════════════
-    // 字段 — 踏板模拟
+    // 字段 — 踏板显示
     // ═══════════════════════════════════════════════════════════════
     private double _clutchValue = 0;
     private double _brakeValue = 0;
     private double _throttleValue = 0;
-    private DispatcherTimer? _pedalAnimationTimer;
-    private Random? _pedalRandom;
+
+    // ═══════════════════════════════════════════════════════════════
+    // 字段 — 首页设备预览实时数据
+    // ═══════════════════════════════════════════════════════════════
+
+    /// <summary>预览数据来源</summary>
+    private enum PreviewDataSource { None, Base, Direct }
+
+    /// <summary>未识别基座型号时使用的默认满量程扭矩（Nm），与基座参数页保持一致</summary>
+    private const double DefaultMaxTorqueFullScaleNm = 10;
+
+    /// <summary>最近一次收到的基座设备信息（0x8101 回复或设备周期主动上报）</summary>
+    private DeviceInfoResponse? _latestBaseInfo;
+    /// <summary>最近一次基座设备信息对应的串口设备 Key，用于校验是否仍为当前基座</summary>
+    private string? _latestBaseInfoDeviceKey;
+    /// <summary>当前基座满量程扭矩（Nm）</summary>
+    private double _baseMaxTorqueFullScaleNm = DefaultMaxTorqueFullScaleNm;
+    /// <summary>当前基座最大转向角（度），用于换算实时转向角</summary>
+    private int _baseMaxSteeringAngle = 900;
+    /// <summary>基座预览刷新防重入与合并标记</summary>
+    private bool _isRefreshingBasePreview;
+    private bool _basePreviewRefreshPending;
+
+    // 预览数据来源标记（后台 HID 线程读取，使用 volatile 保证可见性）
+    private volatile bool _wheelViaBase;
+    private volatile bool _wheelDirectConnected;
+    private volatile bool _pedalViaBase;
+    private volatile bool _pedalDirectConnected;
+    private volatile int _basePreviewVid;
+    private volatile int _basePreviewPid;
+    private volatile int _wheelPreviewVid;
+    private volatile int _wheelPreviewPid;
+    private volatile int _pedalPreviewVid;
+    private volatile int _pedalPreviewPid;
+    private PreviewDataSource _lastWheelPreviewSource = PreviewDataSource.None;
+    private PreviewDataSource _lastPedalPreviewSource = PreviewDataSource.None;
+
+    // 最新 HID 数据（后台线程写入，UI 线程读取）
+    private readonly object _hidStateLock = new();
+    private bool _hasSteeringRaw;
+    private ushort _steeringRaw;
+    private ulong _pendingButtonMask;
+    private double _latestClutchPercent;
+    private double _latestBrakePercent;
+    private double _latestThrottlePercent;
+    private int _pendingHidUiUpdate;
+
+    /// <summary>面盘物理按键名称（B1~B19），对应按键位 bit0~bit18</summary>
+    private static readonly string[] _wheelButtonNames =
+        ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "B10",
+         "B11", "B12", "B13", "B14", "B15", "B16", "B17", "B18", "B19"];
 
     // ═══════════════════════════════════════════════════════════════
     // 构造函数 & 初始化入口
@@ -138,7 +182,7 @@ public partial class HomeUserControl : UserControl
 
     /// <summary>
     /// 页面加载入口，初始化所有子模块：
-    /// Banner 轮播、力反馈仪表、温度仪表、方向盘、踏板模拟、游戏列表
+    /// Banner 轮播、力反馈仪表、温度仪表、方向盘、踏板显示、游戏列表
     /// 使用 _isInitialized 标志确保只初始化一次
     /// </summary>
     private void HomeUserControl_Loaded(object sender, RoutedEventArgs e)
@@ -154,21 +198,19 @@ public partial class HomeUserControl : UserControl
         StartAutoPlay();
 
         InitializeForceFeedbackGauge();
-        StartForceFeedbackSimulation();
+        UpdateBaseMaxTorqueDisplay(0);
 
         InitializeTemperatureGauge();
-        StartTemperatureSimulation();
 
         InitializeSteeringWheel();
-        StartSteeringSimulation();
-
-        StartPedalSimulation();
 
         InitializeGameList();
         _ = LoadBannersAsync();
 
-        // 设备卡片：订阅连接/断开事件并初始化三种设备的连接状态显示
+        // 设备卡片：订阅连接/断开事件、HID 数据与设备信息上报，并初始化连接状态显示
+        InitializeDevicePreviewDataSources();
         InitDeviceCardStates();
+        _ = RefreshBasePreviewAsync();
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -183,6 +225,31 @@ public partial class HomeUserControl : UserControl
     private FrameworkElement? _wheelNoDeviceOverlay;
     private FrameworkElement? _pedalNoDeviceOverlay;
     private FrameworkElement? _shifterNoDeviceOverlay;
+
+    /// <summary>
+    /// 订阅 HID 数据、设备信息上报与页面可见性变化，作为首页设备预览的数据源。
+    /// 在首次 Loaded 时调用一次。
+    /// </summary>
+    private void InitializeDevicePreviewDataSources()
+    {
+        if (App.HidService != null)
+        {
+            App.HidService.BaseDataReceived += OnBaseHidDataReceived;
+            App.HidService.WheelDataReceived += OnWheelHidDataReceived;
+            App.HidService.PedalDataReceived += OnPedalHidDataReceived;
+        }
+
+        if (App.ProtocolService != null)
+            App.ProtocolService.DeviceInfoReceived += OnDeviceInfoReceived;
+
+        // 每次切回首页时刷新基座参数（最大扭矩、最大转向角可能在设备页被修改）
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible) return;
+            RefreshDeviceCards();
+            _ = RefreshBasePreviewAsync();
+        };
+    }
 
     /// <summary>
     /// 订阅设备连接/断开事件，并初始化三张设备卡片的连接状态。
@@ -214,9 +281,32 @@ public partial class HomeUserControl : UserControl
     private void OnDeviceCardConnectionChanged(UsbDeviceInfo device)
     {
         if (Dispatcher.CheckAccess())
-            RefreshDeviceCards();
+            HandleDeviceCardConnectionChanged(device);
         else
-            Dispatcher.BeginInvoke(RefreshDeviceCards);
+            Dispatcher.BeginInvoke(() => HandleDeviceCardConnectionChanged(device));
+    }
+
+    /// <summary>处理设备连接/断开：基座插拔时清理或刷新基座实时数据与转发设备状态</summary>
+    private void HandleDeviceCardConnectionChanged(UsbDeviceInfo device)
+    {
+        var descriptor = DeviceRegistry.FindByVidPid(device.Vid, device.Pid);
+        if (descriptor?.DeviceType == DeviceType.Base)
+        {
+            if (FindConnectedNormalDevice(DeviceType.Base, App.UsbManager?.ConnectedDevices) == null)
+            {
+                // 基座断开：清理基座实时数据与缓存的设备信息
+                _latestBaseInfo = null;
+                _latestBaseInfoDeviceKey = null;
+                _baseMaxSteeringAngle = (int)MaxSteeringAngle;
+                UpdateTemperatureDisplay(0);
+                UpdateBaseMaxTorqueDisplay(0);
+            }
+            else
+            {
+                _ = RefreshBasePreviewAsync();
+            }
+        }
+        RefreshDeviceCards();
     }
 
     /// <summary>把"未连接"覆盖层挂到指定卡片的根部（附加在最后 → 显示在最上层）</summary>
@@ -227,20 +317,137 @@ public partial class HomeUserControl : UserControl
             cardRoot.Children.Add(overlay);
     }
 
-    /// <summary>刷新三张设备卡片的连接状态与设备名称</summary>
+    /// <summary>
+    /// 刷新三张设备卡片的连接状态与设备名称，并更新预览数据来源。
+    /// 面盘/踏板通过基座连接时，数据由基座 HID 转发；若同时存在直连设备，优先使用基座转发。
+    /// </summary>
     private void RefreshDeviceCards()
     {
         if (BaseStationEnText == null) return;
 
-        var baseInfo = GetDeviceConnectionInfo(DeviceType.Base);
-        var wheelInfo = GetDeviceConnectionInfo(DeviceType.Wheel);
-        var pedalInfo = GetDeviceConnectionInfo(DeviceType.Pedal);
+        var connectedDevices = App.UsbManager?.ConnectedDevices;
+        var baseDevice = FindConnectedNormalDevice(DeviceType.Base, connectedDevices);
+        var wheelDirectDevice = FindConnectedNormalDevice(DeviceType.Wheel, connectedDevices);
+        var pedalDirectDevice = FindConnectedNormalDevice(DeviceType.Pedal, connectedDevices);
 
-        ApplyDeviceCardState(BaseStationEnText, BaseStationEnText, _baseNoDeviceOverlay, BaseGroupIcon, baseInfo.connected, baseInfo.name);
-        ApplyDeviceCardState(WheelEnText, WheelEnText, _wheelNoDeviceOverlay, WheelGroupIcon, wheelInfo.connected, wheelInfo.name);
-        ApplyDeviceCardState(PedalsEnText, PedalsEnText, _pedalNoDeviceOverlay, PedalGroupIcon, pedalInfo.connected, pedalInfo.name);
+        if (baseDevice == null)
+        {
+            _latestBaseInfo = null;
+            _latestBaseInfoDeviceKey = null;
+            _basePreviewVid = 0;
+            _basePreviewPid = 0;
+            _baseMaxTorqueFullScaleNm = DefaultMaxTorqueFullScaleNm;
+        }
+        else
+        {
+            _basePreviewVid = baseDevice.Vid;
+            _basePreviewPid = baseDevice.Pid;
+            var baseDescriptor = DeviceRegistry.FindByVidPid(baseDevice.Vid, baseDevice.Pid);
+            var fullScale = baseDescriptor?.MaxTorqueNm ?? 0;
+            _baseMaxTorqueFullScaleNm = fullScale > 0 ? fullScale : DefaultMaxTorqueFullScaleNm;
+        }
+
+        // 只有缓存信息属于当前已连接基座时才视为有效
+        bool baseInfoValid = baseDevice != null && _latestBaseInfo != null &&
+            string.Equals(_latestBaseInfoDeviceKey, baseDevice.DeviceKey, StringComparison.OrdinalIgnoreCase);
+
+        // 临时调试模拟：基座 HID 模拟运行时，即使基座未连接面盘/踏板，也按"通过基座连接"展示实时 HID 数据
+        bool simulationRunning = baseDevice != null &&
+            App.HidService?.IsBaseSimulationRunningForTest == true;
+        bool wheelSimulatedConnected = simulationRunning;
+        bool pedalSimulatedConnected = simulationRunning;
+
+        _wheelViaBase = wheelSimulatedConnected || (baseInfoValid && _latestBaseInfo!.IsWheelConnected);
+        _pedalViaBase = pedalSimulatedConnected || (baseInfoValid && _latestBaseInfo!.IsPedalConnected);
+        _wheelDirectConnected = wheelDirectDevice != null;
+        _pedalDirectConnected = pedalDirectDevice != null;
+
+        bool wheelConnected = _wheelViaBase || _wheelDirectConnected;
+        bool pedalConnected = _pedalViaBase || _pedalDirectConnected;
+
+        string baseName = GetDeviceModelName(baseDevice);
+        string wheelName;
+        if (_wheelViaBase)
+        {
+            _wheelPreviewVid = baseDevice!.Vid;
+            _wheelPreviewPid = baseDevice.Pid;
+            if (wheelSimulatedConnected)
+                wheelName = DeviceRegistry.Devices.FirstOrDefault(d => d.DeviceType == DeviceType.Wheel)?.ModelName ?? "A1面盘";
+            else
+                wheelName = GetWheelModelFromConnectionStatus(_latestBaseInfo!.WheelConnectionStatus);
+        }
+        else if (wheelDirectDevice != null)
+        {
+            _wheelPreviewVid = wheelDirectDevice.Vid;
+            _wheelPreviewPid = wheelDirectDevice.Pid;
+            wheelName = GetDeviceModelName(wheelDirectDevice);
+        }
+        else
+        {
+            _wheelPreviewVid = 0;
+            _wheelPreviewPid = 0;
+            wheelName = string.Empty;
+        }
+
+        string pedalName;
+        if (_pedalViaBase)
+        {
+            _pedalPreviewVid = baseDevice!.Vid;
+            _pedalPreviewPid = baseDevice.Pid;
+            if (pedalSimulatedConnected)
+                pedalName = DeviceRegistry.Devices.FirstOrDefault(d => d.DeviceType == DeviceType.Pedal)?.ModelName ?? "A1踏板";
+            else
+                pedalName = GetPedalModelFromConnectionStatus(_latestBaseInfo!.PedalConnectionStatus);
+        }
+        else if (pedalDirectDevice != null)
+        {
+            _pedalPreviewVid = pedalDirectDevice.Vid;
+            _pedalPreviewPid = pedalDirectDevice.Pid;
+            pedalName = GetDeviceModelName(pedalDirectDevice);
+        }
+        else
+        {
+            _pedalPreviewVid = 0;
+            _pedalPreviewPid = 0;
+            pedalName = string.Empty;
+        }
+
+        // 数据来源变化时清理上一来源的实时状态
+        var wheelSource = _wheelViaBase ? PreviewDataSource.Base
+            : (_wheelDirectConnected ? PreviewDataSource.Direct : PreviewDataSource.None);
+        if (wheelSource != _lastWheelPreviewSource)
+        {
+            lock (_hidStateLock)
+            {
+                _pendingButtonMask = 0;
+                _hasSteeringRaw = false;
+                _steeringRaw = 0;
+            }
+            _lastWheelPreviewSource = wheelSource;
+        }
+
+        var pedalSource = _pedalViaBase ? PreviewDataSource.Base
+            : (_pedalDirectConnected ? PreviewDataSource.Direct : PreviewDataSource.None);
+        if (pedalSource != _lastPedalPreviewSource)
+        {
+            lock (_hidStateLock)
+            {
+                _latestClutchPercent = 0;
+                _latestBrakePercent = 0;
+                _latestThrottlePercent = 0;
+            }
+            _lastPedalPreviewSource = pedalSource;
+        }
+
+        ApplyDeviceCardState(BaseStationEnText, BaseStationEnText, _baseNoDeviceOverlay, BaseGroupIcon, baseDevice != null, baseName);
+        ApplyDeviceCardState(WheelEnText, WheelEnText, _wheelNoDeviceOverlay, WheelGroupIcon, wheelConnected, wheelName);
+        ApplyDeviceCardState(PedalsEnText, PedalsEnText, _pedalNoDeviceOverlay, PedalGroupIcon, pedalConnected, pedalName);
         // 第四张（手刹）与前三张显示方式一致，但当前无该设备 → 恒为未连接
         ApplyDeviceCardState(ShifterText, null, _shifterNoDeviceOverlay, null, false, string.Empty);
+
+        UpdateWheelPreviewState(_wheelViaBase, _wheelDirectConnected);
+        if (!pedalConnected)
+            UpdatePedalDisplay(0, 0, 0);
     }
 
     /// <summary>
@@ -309,24 +516,352 @@ public partial class HomeUserControl : UserControl
         return (null, null);
     }
 
-    /// <summary>获取指定设备类型的连接状态与设备显示名称</summary>
-    private static (bool connected, string name) GetDeviceConnectionInfo(DeviceType type)
+    /// <summary>查找指定设备类型的第一台已连接正常模式设备</summary>
+    private static UsbDeviceInfo? FindConnectedNormalDevice(DeviceType type, IEnumerable<UsbDeviceInfo>? devices)
     {
-        var connectedDevices = App.UsbManager?.ConnectedDevices
-            ?? System.Collections.ObjectModel.ReadOnlyCollection<UsbDeviceInfo>.Empty;
+        if (devices == null) return null;
 
-        var device = connectedDevices.FirstOrDefault(d =>
+        return devices.FirstOrDefault(d =>
         {
             var descriptor = DeviceRegistry.FindByVidPid(d.Vid, d.Pid);
             return descriptor != null && descriptor.DeviceType == type
                    && descriptor.IsNormalMode(d.Vid, d.Pid);
         });
+    }
 
-        if (device == null)
-            return (false, string.Empty);
+    /// <summary>获取设备显示名称</summary>
+    private static string GetDeviceModelName(UsbDeviceInfo? device)
+    {
+        if (device == null) return string.Empty;
+        var descriptor = DeviceRegistry.FindByVidPid(device.Vid, device.Pid);
+        return descriptor?.ModelName ?? device.Name;
+    }
 
-        var desc = DeviceRegistry.FindByVidPid(device.Vid, device.Pid);
-        return (true, desc?.ModelName ?? device.Name);
+    /// <summary>根据基座上报的面盘连接状态字节，返回面盘型号名称</summary>
+    private static string GetWheelModelFromConnectionStatus(int status)
+    {
+        return status switch
+        {
+            0x01 => "S1面盘",
+            0x02 => "S2面盘",
+            0x03 => "S3面盘",
+            0x04 => "S4面盘",
+            _ => LocalizationService.Instance["Status.DeviceTypeWheel"]
+        };
+    }
+
+    /// <summary>根据基座上报的踏板连接状态字节，返回踏板型号名称</summary>
+    private static string GetPedalModelFromConnectionStatus(int status)
+    {
+        return status switch
+        {
+            0x01 => "A1踏板",
+            0x02 => "A2踏板",
+            0x03 => "A3踏板",
+            0x04 => "A4踏板",
+            _ => LocalizationService.Instance["Status.DeviceTypePedal"]
+        };
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // 首页设备预览 — 设备信息（0x8101）与基座参数（0x2101）
+    // ═══════════════════════════════════════════════════════════════
+
+    /// <summary>设备信息帧回调（0x8101 回复或设备周期主动上报），可能在后台线程触发</summary>
+    private void OnDeviceInfoReceived(UsbDeviceInfo device, DeviceInfoResponse info)
+    {
+        var descriptor = DeviceRegistry.FindByVidPid(device.Vid, device.Pid);
+        if (descriptor == null || descriptor.DeviceType != DeviceType.Base
+            || !descriptor.IsNormalMode(device.Vid, device.Pid))
+            return;
+
+        if (Dispatcher.CheckAccess())
+            ApplyBaseInfo(device, info);
+        else
+            Dispatcher.BeginInvoke(() => ApplyBaseInfo(device, info));
+    }
+
+    /// <summary>应用基座设备信息：刷新基座温度与通过基座连接的面盘/踏板状态</summary>
+    private void ApplyBaseInfo(UsbDeviceInfo device, DeviceInfoResponse info)
+    {
+        var baseDevice = FindConnectedNormalDevice(DeviceType.Base, App.UsbManager?.ConnectedDevices);
+        if (baseDevice == null ||
+            !string.Equals(baseDevice.DeviceKey, device.DeviceKey, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        _latestBaseInfo = info;
+        _latestBaseInfoDeviceKey = device.DeviceKey;
+        SetTemperature(info.BaseTemperature);
+        RefreshDeviceCards();
+    }
+
+    /// <summary>刷新基座预览数据：串行请求并合并期间重复触发</summary>
+    private async Task RefreshBasePreviewAsync()
+    {
+        if (_isRefreshingBasePreview)
+        {
+            _basePreviewRefreshPending = true;
+            return;
+        }
+
+        _isRefreshingBasePreview = true;
+        try
+        {
+            do
+            {
+                _basePreviewRefreshPending = false;
+                await FetchBasePreviewOnceAsync();
+            } while (_basePreviewRefreshPending);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[HomeControl] 刷新基座预览数据异常: {ex.Message}");
+        }
+        finally
+        {
+            _isRefreshingBasePreview = false;
+        }
+    }
+
+    /// <summary>主动获取一次基座设备信息（0x8101）与基座参数（0x2101）</summary>
+    private async Task FetchBasePreviewOnceAsync()
+    {
+        var baseDevice = FindConnectedNormalDevice(DeviceType.Base, App.UsbManager?.ConnectedDevices);
+        if (baseDevice == null) return;
+
+        if (App.FirmwareUpdater != null)
+        {
+            var info = await App.FirmwareUpdater.GetDeviceInfoAsync(baseDevice, DeviceType.Base);
+            if (info != null)
+                ApplyBaseInfo(baseDevice, info);
+        }
+
+        if (App.ProtocolService == null) return;
+
+        var command = DeviceProtocolService.BuildGetBaseParametersCommand();
+        var response = await App.ProtocolService.SendCommandAsync(baseDevice.DeviceKey, command);
+        var parameters = response != null ? DeviceProtocolService.ParseBaseParametersResponse(response) : null;
+        if (parameters == null) return;
+
+        // 请求期间基座可能已断开或被替换，应用前再次确认
+        var currentBase = FindConnectedNormalDevice(DeviceType.Base, App.UsbManager?.ConnectedDevices);
+        if (currentBase == null ||
+            !string.Equals(currentBase.DeviceKey, baseDevice.DeviceKey, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        _baseMaxSteeringAngle = parameters.MaxSteeringAngle > 0
+            ? parameters.MaxSteeringAngle
+            : (int)MaxSteeringAngle;
+        UpdateBaseMaxTorqueDisplay(parameters.MaxTorque);
+        RefreshDeviceCards();
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // 首页设备预览 — HID 实时数据（基座转发优先，其次直连）
+    // ═══════════════════════════════════════════════════════════════
+
+    /// <summary>基座 HID 回调：面盘通过基座连接时提供转向角与按键，踏板通过基座连接时提供三轴数据</summary>
+    private void OnBaseHidDataReceived(UsbDeviceInfo device, HidBaseData data)
+    {
+        if (device.Vid != _basePreviewVid || device.Pid != _basePreviewPid) return;
+
+        bool changed = false;
+        lock (_hidStateLock)
+        {
+            if (_wheelViaBase)
+            {
+                _steeringRaw = data.Steering;
+                _hasSteeringRaw = true;
+                _pendingButtonMask = ExtractButtonMask(data.ButtonBits);
+                changed = true;
+            }
+
+            if (_pedalViaBase)
+            {
+                _latestClutchPercent = data.Clutch / 65535.0 * 100.0;
+                _latestBrakePercent = data.Brake / 65535.0 * 100.0;
+                _latestThrottlePercent = data.Throttle / 65535.0 * 100.0;
+                changed = true;
+            }
+        }
+
+        if (changed) ScheduleHidUiUpdate();
+    }
+
+    /// <summary>面盘直连 HID 回调：提供按键响应数据</summary>
+    private void OnWheelHidDataReceived(UsbDeviceInfo device, HidWheelData data)
+    {
+        if (_wheelViaBase || !_wheelDirectConnected) return;
+        if (device.Vid != _wheelPreviewVid || device.Pid != _wheelPreviewPid) return;
+
+        lock (_hidStateLock)
+        {
+            _pendingButtonMask = ExtractButtonMask(data.ButtonBits);
+        }
+        ScheduleHidUiUpdate();
+    }
+
+    /// <summary>踏板直连 HID 回调：提供离合/刹车/油门数据</summary>
+    private void OnPedalHidDataReceived(UsbDeviceInfo device, HidPedalData data)
+    {
+        if (_pedalViaBase || !_pedalDirectConnected) return;
+        if (device.Vid != _pedalPreviewVid || device.Pid != _pedalPreviewPid) return;
+
+        lock (_hidStateLock)
+        {
+            _latestClutchPercent = data.ClutchPercent;
+            _latestBrakePercent = data.BrakePercent;
+            _latestThrottlePercent = data.GasPercent;
+        }
+        ScheduleHidUiUpdate();
+    }
+
+    /// <summary>按键位图转 64 位掩码（bit0=按键1）</summary>
+    private static ulong ExtractButtonMask(byte[] bits)
+    {
+        ulong mask = 0;
+        int byteCount = Math.Min(bits.Length, 8);
+        for (int i = 0; i < byteCount; i++)
+            mask |= (ulong)bits[i] << (i * 8);
+        return mask;
+    }
+
+    /// <summary>合并高频 HID 更新：同一渲染帧内只排队一次 UI 刷新</summary>
+    private void ScheduleHidUiUpdate()
+    {
+        if (Interlocked.Exchange(ref _pendingHidUiUpdate, 1) == 0)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
+            {
+                Interlocked.Exchange(ref _pendingHidUiUpdate, 0);
+                ApplyHidStateToUi();
+            }));
+        }
+    }
+
+    /// <summary>把最新 HID 数据写入界面</summary>
+    private void ApplyHidStateToUi()
+    {
+        bool wheelViaBase = _wheelViaBase;
+        bool wheelDirect = _wheelDirectConnected;
+        bool pedalViaBase = _pedalViaBase;
+        bool pedalDirect = _pedalDirectConnected;
+
+        bool hasSteering;
+        ushort steeringRaw;
+        ulong buttonMask;
+        double clutch, brake, throttle;
+
+        lock (_hidStateLock)
+        {
+            hasSteering = _hasSteeringRaw;
+            steeringRaw = _steeringRaw;
+            buttonMask = _pendingButtonMask;
+            clutch = _latestClutchPercent;
+            brake = _latestBrakePercent;
+            throttle = _latestThrottlePercent;
+        }
+
+        if (wheelViaBase || wheelDirect)
+        {
+            if (wheelViaBase && hasSteering)
+                UpdateSteeringWheel(ConvertSteeringRawToAngle(steeringRaw, _baseMaxSteeringAngle));
+            UpdateButtonResponseDisplay(buttonMask);
+        }
+
+        if (pedalViaBase || pedalDirect)
+            UpdatePedalDisplay(clutch, brake, throttle);
+    }
+
+    /// <summary>原始转向值（0-65535，0x8000 归中）换算为角度（最大转向角为总行程，左右各半）</summary>
+    private static double ConvertSteeringRawToAngle(ushort raw, int maxAngle)
+    {
+        if (maxAngle <= 0) maxAngle = (int)MaxSteeringAngle;
+        var halfAngle = maxAngle / 2.0;
+        var normalized = (raw - 32768.0) / 32768.0;
+        return Math.Clamp(normalized * halfAngle, -halfAngle, halfAngle);
+    }
+
+    /// <summary>刷新面盘预览的转向角显示与圆环姿态</summary>
+    private void UpdateWheelPreviewState(bool viaBase, bool directConnected)
+    {
+        if (SteeringWheelRotate == null || SteeringAngleText == null || MaxSteeringAngleText == null)
+            return;
+
+        if (viaBase)
+        {
+            bool hasSteering;
+            ushort steeringRaw;
+            ulong buttonMask;
+            lock (_hidStateLock)
+            {
+                hasSteering = _hasSteeringRaw;
+                steeringRaw = _steeringRaw;
+                buttonMask = _pendingButtonMask;
+            }
+
+            MaxSteeringAngleText.Text = $"{_baseMaxSteeringAngle}°";
+            UpdateSteeringWheel(hasSteering
+                ? ConvertSteeringRawToAngle(steeringRaw, _baseMaxSteeringAngle)
+                : 0);
+            UpdateButtonResponseDisplay(buttonMask);
+        }
+        else if (directConnected)
+        {
+            // 面盘直连 USB 时基座不在链路中，无法获取转向角与最大转向角
+            SteeringWheelRotate.Angle = 0;
+            SteeringAngleText.Text = "---°";
+            MaxSteeringAngleText.Text = "---°";
+
+            ulong buttonMask;
+            lock (_hidStateLock)
+            {
+                buttonMask = _pendingButtonMask;
+            }
+            UpdateButtonResponseDisplay(buttonMask);
+        }
+        else
+        {
+            SteeringWheelRotate.Angle = 0;
+            SteeringAngleText.Text = "---°";
+            MaxSteeringAngleText.Text = "---°";
+            UpdateButtonResponseDisplay(0);
+        }
+    }
+
+    /// <summary>更新按键响应指示器：显示当前按下的第一个物理按键（B1~B19）</summary>
+    private void UpdateButtonResponseDisplay(ulong mask)
+    {
+        int pressedIndex = -1;
+        for (int i = 0; i < _wheelButtonNames.Length; i++)
+        {
+            if ((mask & (1UL << i)) != 0)
+            {
+                pressedIndex = i;
+                break;
+            }
+        }
+
+        if (ButtonResponseText != null)
+        {
+            ButtonResponseText.Text = pressedIndex >= 0
+                ? _wheelButtonNames[pressedIndex]
+                : LocalizationService.Instance["DeviceParam.UnknownVersion"];
+        }
+
+        if (ButtonResponseDot != null)
+            ButtonResponseDot.Opacity = pressedIndex >= 0 ? 1.0 : 0.25;
+    }
+
+    /// <summary>更新基座卡片的最大扭矩显示（弧形按百分比，文字按 Nm）</summary>
+    private void UpdateBaseMaxTorqueDisplay(int maxTorquePercent)
+    {
+        maxTorquePercent = Math.Clamp(maxTorquePercent, 0, 100);
+        _forceFeedbackValue = maxTorquePercent;
+        UpdateForceFeedbackArc(maxTorquePercent);
+
+        if (ForceFeedbackText != null)
+            ForceFeedbackText.Text = (maxTorquePercent / 100.0 * _baseMaxTorqueFullScaleNm).ToString("0.#");
     }
 
     /// <summary>构建"未连接"覆盖层：与第四张卡片一致——棋盘渐变背景框 + 断开图标 + 居中文字</summary>
@@ -496,8 +1031,29 @@ public partial class HomeUserControl : UserControl
 
     private async void OnGameDataStateChanged(GameDataState state)
     {
-        if (state == GameDataState.Loaded)
-            await Dispatcher.InvokeAsync(async () => await LoadGamesAsync());
+        if (state != GameDataState.Loaded)
+            return;
+
+        // 应用退出时 Dispatcher 会取消尚未执行的派发操作，此时直接跳过，
+        // 避免 async void 中抛出未被捕获的 TaskCanceledException。
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.HasShutdownStarted)
+            return;
+
+        try
+        {
+            // InvokeAsync 返回的内部 Task 需要显式 await，否则加载逻辑中的异常会被静默丢弃
+            var loadTask = await dispatcher.InvokeAsync(() => LoadGamesAsync());
+            await loadTask;
+        }
+        catch (OperationCanceledException)
+        {
+            // Dispatcher 关闭导致派发被取消，退出阶段无需处理
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[HomeControl] 刷新游戏列表异常: {ex}");
+        }
     }
 
     private void ShowGameLoadingState()
@@ -814,47 +1370,11 @@ public partial class HomeUserControl : UserControl
     }
 
     /// <summary>
-    /// 启动温度模拟计时器（50ms 间隔），在 0~120°C 之间来回变化
-    /// </summary>
-    private void StartTemperatureSimulation()
-    {
-        _temperatureAnimationTimer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(50)
-        };
-        _temperatureAnimationTimer.Tick += TemperatureAnimationTimer_Tick;
-        _temperatureAnimationTimer.Start();
-    }
-
-    private void TemperatureAnimationTimer_Tick(object? sender, EventArgs e)
-    {
-        if (_temperatureIncreasing)
-        {
-            _temperatureValue += 1;
-            if (_temperatureValue >= 120)
-            {
-                _temperatureValue = 120;
-                _temperatureIncreasing = false;
-            }
-        }
-        else
-        {
-            _temperatureValue -= 1;
-            if (_temperatureValue <= 0)
-            {
-                _temperatureValue = 0;
-                _temperatureIncreasing = true;
-            }
-        }
-        UpdateTemperatureDisplay(_temperatureValue);
-    }
-
-    /// <summary>
-    /// 外部调用接口：设置温度值并刷新显示（值会被 Clamp 到 0~120）
+    /// 外部调用接口：设置温度值并刷新显示（文本按协议有符号值显示，色块按 0~120℃ 边界显示）
     /// </summary>
     public void SetTemperature(double value)
     {
-        _temperatureValue = Math.Clamp(value, 0, 120);
+        _temperatureValue = value;
         UpdateTemperatureDisplay(_temperatureValue);
     }
 
@@ -862,10 +1382,11 @@ public partial class HomeUserControl : UserControl
     {
         if (_temperatureBlocks == null || TemperatureText == null) return;
         
-        temperature = Math.Clamp(temperature, 0, 120);
+        // 温度文本按协议有符号值原样显示（offset 29 为 -128~127℃），
+        // 色块刻度范围固定为 0~120℃，超出范围时只按边界点亮
         TemperatureText.Text = ((int)temperature).ToString();
         
-        var displayTemperature = Math.Min(temperature, MaxTemperature);
+        var displayTemperature = Math.Clamp(temperature, 0, MaxTemperature);
         var activeBlockCount = (int)Math.Ceiling(displayTemperature / TemperaturePerBlock);
         activeBlockCount = Math.Min(activeBlockCount, TemperatureBlockCount);
         
@@ -950,28 +1471,6 @@ public partial class HomeUserControl : UserControl
         BackgroundArcSegment.Point = new Point(endX, endY);
         BackgroundArcSegment.Size = new Size(GaugeRadius, GaugeRadius);
         BackgroundArcSegment.IsLargeArc = GaugeTotalAngle > 180;
-    }
-
-    /// <summary>
-    /// 启动力反馈模拟计时器（100ms 间隔），在 0~100 范围内随机波动
-    /// </summary>
-    private void StartForceFeedbackSimulation()
-    {
-        _random = new Random();
-        _forceFeedbackAnimationTimer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(100)
-        };
-        _forceFeedbackAnimationTimer.Tick += ForceFeedbackAnimationTimer_Tick;
-        _forceFeedbackAnimationTimer.Start();
-    }
-
-    private void ForceFeedbackAnimationTimer_Tick(object? sender, EventArgs e)
-    {
-        var variation = (_random!.NextDouble() - 0.5) * 10;
-        var newValue = Math.Clamp(_forceFeedbackValue + variation, 0, 100);
-        _forceFeedbackValue = newValue;
-        UpdateForceFeedbackArc(newValue);
     }
 
     /// <summary>
@@ -1243,8 +1742,8 @@ public partial class HomeUserControl : UserControl
     // ═══════════════════════════════════════════════════════════════
     // 在 Canvas 上以圆心为中心，34 个 Rectangle 以弧度排列成圆形刻度盘
     // 角度计算：angleRad = i * 360° / 34 转为弧度，使用 cos/sin 计算 X/Y 偏移
-    // 顶部标记段（i=0 和 i=17）使用更宽的 27.52px 刻度
-    // 段 0~17 为红色（198,14,14），段 18~33 为暗红色（91,35,36）
+    // 左右（3/9 点）标记段（i=0 和 i=17）使用更宽的 27.52px 刻度
+    // 段 0~17 为下半圈亮红（198,14,14），段 18~33 为上半圈暗红（91,35,36）
     // 每个段通过 RotateTransform 绕自身中心旋转，实现切向排列
     // 方向旋转度数由 SteeringWheelRotate.Angle 控制，模拟 ±900° 转向
 
@@ -1310,42 +1809,6 @@ public partial class HomeUserControl : UserControl
     }
 
     /// <summary>
-    /// 启动方向盘模拟计时器（50ms 间隔），在 ±900° 之间来回旋转
-    /// </summary>
-    private void StartSteeringSimulation()
-    {
-        _steeringAnimationTimer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(50)
-        };
-        _steeringAnimationTimer.Tick += SteeringAnimationTimer_Tick;
-        _steeringAnimationTimer.Start();
-    }
-
-    private void SteeringAnimationTimer_Tick(object? sender, EventArgs e)
-    {
-        if (_steeringIncreasing)
-        {
-            _steeringAngle += 5;
-            if (_steeringAngle >= MaxSteeringAngle)
-            {
-                _steeringAngle = MaxSteeringAngle;
-                _steeringIncreasing = false;
-            }
-        }
-        else
-        {
-            _steeringAngle -= 5;
-            if (_steeringAngle <= -MaxSteeringAngle)
-            {
-                _steeringAngle = -MaxSteeringAngle;
-                _steeringIncreasing = true;
-            }
-        }
-        UpdateSteeringWheel(_steeringAngle);
-    }
-
-    /// <summary>
     /// 外部调用接口：设置方向盘角度值（限制在 ±900° 范围内）
     /// </summary>
     public void SetSteeringAngle(double angle)
@@ -1368,46 +1831,6 @@ public partial class HomeUserControl : UserControl
     // ═══════════════════════════════════════════════════════════════
     // 三个 Rectangle Fill 控件，高度按 0~100% 比例映射到 PedalBottomMargin ~ PedalHeight
     // 即 Clamp(pedalBottomMargin + (pedalHeight - pedalBottomMargin) * value/100)
-    // 模拟计时器以随机漫步 + 10% 跳变概率驱动三个踏板值的动画
-
-    /// <summary>
-    /// 启动踏板模拟计时器（100ms 间隔），随机模拟三踏板数值变化
-    /// </summary>
-    private void StartPedalSimulation()
-    {
-        _pedalRandom = new Random();
-        _pedalAnimationTimer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(100)
-        };
-        _pedalAnimationTimer.Tick += PedalAnimationTimer_Tick;
-        _pedalAnimationTimer.Start();
-    }
-
-    private void PedalAnimationTimer_Tick(object? sender, EventArgs e)
-    {
-        _clutchValue = SimulatePedalValue(_clutchValue);
-        _brakeValue = SimulatePedalValue(_brakeValue);
-        _throttleValue = SimulatePedalValue(_throttleValue);
-        
-        UpdatePedalDisplay(_clutchValue, _brakeValue, _throttleValue);
-    }
-
-    private double SimulatePedalValue(double currentValue)
-    {
-        var change = (_pedalRandom!.NextDouble() - 0.5) * 20;
-        var newValue = currentValue + change;
-        
-        if (newValue < 0) newValue = 0;
-        if (newValue > 100) newValue = 100;
-        
-        if (_pedalRandom.NextDouble() < 0.1)
-        {
-            newValue = _pedalRandom.NextDouble() * 100;
-        }
-        
-        return newValue;
-    }
 
     /// <summary>
     /// 外部调用接口：同时设置离合器、刹车、油门三个踏板值（均 Clamp 到 0~100）

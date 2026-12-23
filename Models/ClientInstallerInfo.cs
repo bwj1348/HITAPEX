@@ -39,6 +39,10 @@ public class ClientInstallerInfo
     [JsonPropertyName("locale")]
     public string? Locale { get; set; }
 
+    /// <summary>是否为推荐版本（查询时按 is_recommended 过滤，故为 true）</summary>
+    [JsonPropertyName("is_recommended")]
+    public bool IsRecommended { get; set; }
+
     /// <summary>安装包文件信息</summary>
     [JsonPropertyName("installer")]
     public InstallerFileInfo? Installer { get; set; }
@@ -82,13 +86,24 @@ public class InstallerFileInfo
     [JsonPropertyName("mime")]
     public string Mime { get; set; } = "";
 
-    /// <summary>文件大小（字节）</summary>
+    /// <summary>文件大小，单位 KB（Strapi 媒体库字段，不是字节数）</summary>
     [JsonPropertyName("size")]
     public double Size { get; set; }
 
-    /// <summary>文件哈希值（用于校验完整性）</summary>
+    /// <summary>Strapi 文件命名哈希（由文件名生成，不是内容摘要，不用于校验）</summary>
     [JsonPropertyName("hash")]
     public string Hash { get; set; } = "";
+
+    /// <summary>文件原始字节的 SHA-256（64 个小写十六进制字符），null 表示后端尚未生成</summary>
+    [JsonPropertyName("sha256")]
+    public string? Sha256 { get; set; }
+
+    /// <summary>sha256 是否为 64 位十六进制字符串</summary>
+    public static bool HasValidSha256(InstallerFileInfo? file)
+    {
+        var value = file?.Sha256?.Trim();
+        return value is { Length: 64 } && value.All(Uri.IsHexDigit);
+    }
 }
 
 /// <summary>

@@ -15,12 +15,11 @@ namespace HITAPEX.Services;
 internal static class PresetEncryptor
 {
 #if DEBUG
-    // 调试构建：改为 false 即切回明文写入，方便直接用编辑器查看/修改文件。
-    // 注意：改为 false 后无法解密旧的密文文件（认证失败），需先删除旧文件再测试。
+    // 调试构建：保持明文写入，方便直接用编辑器查看/修改预设文件。
     internal static readonly bool Enabled = false;
 #else
-    // Release 构建强制加密，不留明文后门。
-    internal static readonly bool Enabled = true;
+    // 发布构建：本次发布不加密；需要恢复 AES 加密时改为 true。
+    internal static readonly bool Enabled = false;
 #endif
 
     private const int NonceSize = 12;
@@ -51,11 +50,11 @@ internal static class PresetEncryptor
 
     /// <summary>
     /// 解密：返回明文；对非加密输入（明文旧文件）或认证失败（损坏/被篡改）的密文原样返回输入，
-    /// 由上层解析并兜底。
+    /// 由上层解析并兜底。是否启用加密只影响写入，解密始终可用，保证明文构建能读取历史加密文件。
     /// </summary>
     internal static byte[] Unprotect(byte[] data)
     {
-        if (!Enabled || data.Length < Header.Length + NonceSize + TagSize) return data;
+        if (data.Length < Header.Length + NonceSize + TagSize) return data;
         if (!data.AsSpan(0, Header.Length).SequenceEqual(Header)) return data; // 明文旧文件
 
         try

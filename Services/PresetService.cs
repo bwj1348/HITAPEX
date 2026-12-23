@@ -49,8 +49,8 @@ public class PresetService
     }
 
     /// <summary>
-    /// 后台异步检查云端预设并逐条按 publishedAt 增量更新本地缓存。
-    /// 内部通过锁保证只执行一次。
+    /// 后台异步刷新云端官方预设：按设备查询列表 → 对比 SHA-256 决定是否重新下载文件 →
+    /// 校验通过后解析并写入本地缓存。查询失败时保留本地缓存。
     /// </summary>
     public async Task EnsureOfficialPresetsRefreshedAsync()
     {
@@ -62,72 +62,96 @@ public class PresetService
             if (_hasCheckedApi) return;
 
             var api = new DevicePresetApiService();
-            var cloudEntries = await api.FetchPresetsAsync();
-            if (cloudEntries == null)
+            var fetch = await api.FetchPresetsAsync();
+            if (fetch == null)
             {
                 Debug.WriteLine("[PresetService] API 请求失败，使用本地缓存");
                 _hasCheckedApi = true;
                 return;
             }
 
-            // 加载本地缓存（必要时回退到安装目录 JSON）
             var localEntries = LoadCacheEntries();
 
-            // 按预设名称构建本地索引（名称是唯一标识）
-            var localByName = new Dictionary<string, DevicePresetEntry>(StringComparer.OrdinalIgnoreCase);
-            foreach (var e in localEntries)
-                localByName[e.Preset.Name] = e;
-
-            // 收集云端返回的所有预设名称，用于后续识别已删除的条目
-            var cloudNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            int updated = 0, added = 0;
-            foreach (var cloud in cloudEntries)
+            // 本地索引：documentId 为主键，名称作为旧缓存（无 documentId）的兜底
+            var localByKey = new Dictionary<string, DevicePresetEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in localEntries)
             {
-                if (string.IsNullOrEmpty(cloud.PublishedAt)) continue;
+                if (!string.IsNullOrEmpty(entry.DocumentId))
+                    localByKey[entry.DocumentId] = entry;
+                if (!string.IsNullOrEmpty(entry.Preset.Name))
+                    localByKey[entry.Preset.Name] = entry;
+            }
 
-                cloudNames.Add(cloud.Preset.Name);
+            var result = new List<DevicePresetEntry>();
+            var handledKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int downloaded = 0, reused = 0, failed = 0;
 
-                if (localByName.TryGetValue(cloud.Preset.Name, out var local))
+            foreach (var record in fetch.Records)
+            {
+                var key = record.DocumentId ?? record.Name ?? string.Empty;
+                if (key.Length == 0 || !handledKeys.Add(key)) continue;
+
+                localByKey.TryGetValue(key, out var local);
+                if (local == null && !string.IsNullOrEmpty(record.Name))
+                    localByKey.TryGetValue(record.Name, out local);
+
+                // 文件摘要未变 → 直接复用已解析内容，不重复下载
+                if (local != null
+                    && !string.IsNullOrEmpty(record.Sha256)
+                    && string.Equals(local.Sha256, record.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    // 更新：本地已存在，且云端 publishedAt 更新 → 覆盖
-                    if (string.Compare(cloud.PublishedAt, local.PublishedAt, StringComparison.Ordinal) > 0)
-                    {
-                        local.PublishedAt = cloud.PublishedAt;
-                        local.Preset = cloud.Preset;
-                        updated++;
-                    }
+                    local.PublishedAt = record.PublishedAt;
+                    if (string.IsNullOrEmpty(local.Preset.DeviceName) && !string.IsNullOrEmpty(record.DeviceName))
+                        local.Preset.DeviceName = record.DeviceName;
+                    result.Add(local);
+                    reused++;
+                    continue;
                 }
-                else
+
+                var preset = await api.DownloadPresetAsync(
+                    record.FileUrl, record.Sha256, record.Name, record.DeviceType, record.DeviceName);
+
+                if (preset == null)
                 {
-                    // 新增：本地不存在 → 加入
-                    localByName[cloud.Preset.Name] = cloud;
-                    added++;
+                    failed++;
+                    // 下载、校验或解析失败：保留旧内容，避免临时故障导致预设消失
+                    if (local != null) result.Add(local);
+                    continue;
+                }
+
+                result.Add(new DevicePresetEntry
+                {
+                    DocumentId = record.DocumentId,
+                    Sha256 = record.Sha256,
+                    PublishedAt = record.PublishedAt,
+                    Preset = preset
+                });
+                downloaded++;
+            }
+
+            // 部分设备查询失败时不做删除，避免误删该设备下的预设
+            if (!fetch.AllRequestsSucceeded)
+            {
+                foreach (var entry in localEntries)
+                {
+                    var key = entry.DocumentId ?? entry.Preset.Name;
+                    if (!string.IsNullOrEmpty(key) && handledKeys.Add(key))
+                        result.Add(entry);
                 }
             }
 
-            // 删除：本地有但云端没有 → 同步移除
-            int removed = 0;
-            foreach (var name in localByName.Keys.ToList())
-            {
-                if (!cloudNames.Contains(name))
-                {
-                    localByName.Remove(name);
-                    removed++;
-                }
-            }
+            if (!CacheEquals(localEntries, result))
+                WriteCacheEntries(result);
 
-            if (updated > 0 || added > 0 || removed > 0)
-            {
-                Debug.WriteLine($"[PresetService] 云端更新: {updated} 条, 新增: {added} 条, 删除: {removed} 条");
-                WriteCacheEntries(localByName.Values.ToList());
-            }
-            else
-            {
-                Debug.WriteLine("[PresetService] 云端无变化");
-            }
+            Debug.WriteLine(
+                $"[PresetService] 官方预设刷新完成: 共 {result.Count} 条" +
+                $"（下载 {downloaded}, 复用 {reused}, 失败 {failed}, 云端完整 {fetch.AllRequestsSucceeded}）");
 
             _hasCheckedApi = true;
+        }
+        catch (OperationCanceledException)
+        {
+            Debug.WriteLine("[PresetService] 官方预设刷新已取消");
         }
         catch (Exception ex)
         {
@@ -138,6 +162,26 @@ public class PresetService
         {
             _checkLock.Release();
         }
+    }
+
+    /// <summary>判断新旧缓存是否等价（按顺序比较标识、摘要与名称）。</summary>
+    private static bool CacheEquals(List<DevicePresetEntry> before, List<DevicePresetEntry> after)
+    {
+        if (before.Count != after.Count) return false;
+
+        for (var i = 0; i < before.Count; i++)
+        {
+            if (!string.Equals(before[i].DocumentId, after[i].DocumentId, StringComparison.Ordinal))
+                return false;
+            if (!string.Equals(before[i].Sha256, after[i].Sha256, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (!string.Equals(before[i].Preset.DeviceName, after[i].Preset.DeviceName, StringComparison.Ordinal))
+                return false;
+            if (!string.Equals(before[i].Preset.Name, after[i].Preset.Name, StringComparison.Ordinal))
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>从缓存或安装目录 JSON 加载预设条目列表</summary>
@@ -330,6 +374,7 @@ public class PresetService
             Games = preset.Games,
             IsPersonal = true,
             DeviceType = preset.DeviceType,
+            DeviceName = preset.DeviceName,
             PedalParameters = preset.PedalParameters,
             WheelParameters = preset.WheelParameters,
             BaseParameters = preset.BaseParameters
@@ -446,10 +491,13 @@ public class PresetService
 
     private static readonly HashSet<string> BaseRequiredFields = new(StringComparer.OrdinalIgnoreCase)
     {
-        "maxSteeringAngle", "limitRigidity", "maxSpeed", "smoothLevel",
-        "forceStrength", "mechInertia", "mechCentering", "mechDamping",
-        "mechFriction", "gameInertia", "gameElastic", "gameDamping",
-        "gameFriction", "gameInertiaStr", "handsOffProtect", "forceReverse"
+        "maxSteeringAngle", "hardLockAngle", "limitStrength",
+        "mechDamping", "mechFriction", "mechInertia", "mechCentering",
+        "maxTorque", "ffbGain", "roadDetailGain", "ffbSmoothing", "torqueChangeRate",
+        "wheelReturnSpeed", "gameDamping", "gameFriction", "gameInertia", "gameCentering",
+        "gearShiftVibration", "forceReverse", "sleepLightTime", "standbyLightEffect",
+        "lightEffectSpeed", "baseBluetooth", "fanSpeed", "torqueMode",
+        "ffbCurveXs", "ffbCurveYs"
     };
 
     private static readonly HashSet<string> PedalRequiredFields = new(StringComparer.OrdinalIgnoreCase)

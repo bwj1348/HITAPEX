@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using HITAPEX.Models.Usb;
 using HITAPEX.Services;
+using HITAPEX.Services.Data.Api;
 using HITAPEX.Services.Usb;
 
 namespace HITAPEX.Views.DeviceParameters;
@@ -64,6 +65,10 @@ public partial class SteeringWheelParameterControl : UserControl
     private int _clutchMode;
     private double _clutchPointValue = 50;
     private double _deferredClutchPoint = -1; // -1 表示无需延迟定位
+
+    // ── 换挡拨片按压状态（HID 按键31/32），仅按住时允许点击校准 ──
+    private bool _leftShiftPaddlePressed;
+    private bool _rightShiftPaddlePressed;
 
     // ── 当前选中的按键索引（用于弹窗设置）──
     private int _currentButtonIndex;
@@ -123,6 +128,7 @@ public partial class SteeringWheelParameterControl : UserControl
         InitializeComponent();
         Loaded += SteeringWheelParameterControl_Loaded;
         SpeedSlider.Loaded += (_, _) => UpdateSpeedSliderFill(SpeedSlider);
+        Unloaded += (_, _) => StopTelemetryPreview();
     }
 
     private async void SteeringWheelParameterControl_Loaded(object sender, RoutedEventArgs e)
@@ -378,6 +384,7 @@ public partial class SteeringWheelParameterControl : UserControl
     private void SetDisconnected()
     {
         Debug.WriteLine($"[SteeringWheelControl.SetDisconnected] 调用前: _currentPresetName='{_currentPresetName}', _devicePresetName='{_devicePresetName}', _isAppliedPresetPersonal={_isAppliedPresetPersonal}, _isPresetModified={_isPresetModified}");
+        StopTelemetryPreview();
         _connectedWheelDevice = null;
         _baseDevice = null;
         _isWheelViaBase = false;
@@ -385,6 +392,12 @@ public partial class SteeringWheelParameterControl : UserControl
         _connectionStatusText = LocalizationService.Instance["DeviceParam.NotConnected"];
         _connectionStatusColor = "#C60E0E";
         _firmwareVersion = null;
+
+        // 换挡拨片按压状态随连接断开复位
+        _leftShiftPaddlePressed = false;
+        _rightShiftPaddlePressed = false;
+        SetShiftPaddleCalibrationUi(isLeft: true, pressed: false);
+        SetShiftPaddleCalibrationUi(isLeft: false, pressed: false);
 
         // 重置预设状态
         _appliedPresetParameters = null;
@@ -473,8 +486,16 @@ public partial class SteeringWheelParameterControl : UserControl
                 pid = descriptor.NormalMode.Pid;
             }
 
-            var firmwareList = await App.FirmwareApi.GetFirmwareVersionsAsync();
-            var matched = App.FirmwareApi.FindFirmwareForDevice(firmwareList, vid, pid);
+            var query = await App.FirmwareApi.GetRecommendedAsync(vid, pid);
+            if (!query.IsSuccess)
+            {
+                Debug.WriteLine($"[SteeringWheelControl] 固件查询失败: {query.Status} {query.ErrorMessage}");
+                if (NewVersionAvailableBorder != null)
+                    NewVersionAvailableBorder.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            var matched = FirmwareApiService.SelectSingleComponentFirmware(query.Firmwares);
 
             if (matched != null && Services.Usb.FirmwareUpdateService.IsNewerVersion(_firmwareVersion, matched.Version))
             {
@@ -785,6 +806,7 @@ public partial class SteeringWheelParameterControl : UserControl
                 WheelParameters = CaptureCurrentParameters(),
                 IsPersonal = true,
                 DeviceType = DeviceType.Wheel,
+                DeviceName = _deviceModel,
                 SyncToCloud = edited.SyncToCloud,
                 CloudDocumentId = edited.CloudDocumentId
             };
@@ -1400,19 +1422,18 @@ public partial class SteeringWheelParameterControl : UserControl
         try
         {
             var snapshot = _appliedPresetParameters ?? CaptureCurrentParameters();
-            // 游戏列表：个人预设从本地取，云预设从弹窗的云预设列表取，都取不到则为空
-            var games = App.PresetService?.LoadPersonalPresets(DeviceType.Wheel)
+            // 游戏列表与设备名称：个人预设从本地取，云预设从弹窗的云预设列表取，都取不到则回退当前设备
+            var source = App.PresetService?.LoadPersonalPresets(DeviceType.Wheel)
                 .FirstOrDefault(p => string.Equals(p.Name, _currentPresetName, StringComparison.OrdinalIgnoreCase))
-                ?.Games
-                ?? GetPresetListPopup()?.FindPreset(_currentPresetName)?.Games
-                ?? [];
+                ?? GetPresetListPopup()?.FindPreset(_currentPresetName);
             var exportItem = new PresetItem
             {
                 Name = _currentPresetName,
-                Games = games,
+                Games = source?.Games ?? [],
                 WheelParameters = snapshot,
                 IsPersonal = true,
-                DeviceType = DeviceType.Wheel
+                DeviceType = DeviceType.Wheel,
+                DeviceName = string.IsNullOrEmpty(source?.DeviceName) ? _deviceModel : source.DeviceName
             };
             App.PresetService!.ExportPreset(exportItem, fileName);
             return true;
@@ -2498,29 +2519,69 @@ public partial class SteeringWheelParameterControl : UserControl
         OnParameterModified(WheelSendMask.SleepAndPaddle);
     }
 
-    private bool _isPlaying;
+    // 遥测效果预览：向面盘持续下发合成遥测包，驱动按键灯按配置的遥测效果点亮
+    private bool _isTelemetryPreviewRunning;
 
     // 遥测效果 开始/暂停
     private void PlayPauseButton_Click(object sender, RoutedEventArgs e)
     {
         if (PlayPauseButton == null) return;
 
+        if (_isTelemetryPreviewRunning)
+        {
+            StopTelemetryPreview();
+            return;
+        }
+
+        if (_connectedWheelDevice == null && !_isWheelViaBase)
+        {
+            Debug.WriteLine("[SteeringWheelControl] 遥测效果预览未启动：面盘未连接");
+            return;
+        }
+
+        var effectIndex = TelemetryEffectCombo?.SelectedIndex ?? 0;
+        if (App.TelemetryService?.StartPreview(effectIndex) != true)
+        {
+            Debug.WriteLine("[SteeringWheelControl] 遥测效果预览未启动：真实遥测运行中或无可用设备");
+            return;
+        }
+
+        _isTelemetryPreviewRunning = true;
+        SetPlayPauseIcon(playing: true);
+        Debug.WriteLine($"[SteeringWheelControl] 遥测效果预览 开始，功能索引={effectIndex}");
+    }
+
+    /// <summary>停止遥测效果预览并恢复播放图标</summary>
+    private void StopTelemetryPreview()
+    {
+        if (!_isTelemetryPreviewRunning) return;
+
+        _isTelemetryPreviewRunning = false;
+        App.TelemetryService?.StopPreview();
+        SetPlayPauseIcon(playing: false);
+        Debug.WriteLine("[SteeringWheelControl] 遥测效果预览 暂停");
+    }
+
+    /// <summary>切换播放/暂停图标</summary>
+    private void SetPlayPauseIcon(bool playing)
+    {
+        if (PlayPauseButton?.Template == null) return;
+
         var playIcon = PlayPauseButton.Template.FindName("PlayIcon", PlayPauseButton) as System.Windows.Shapes.Path;
         var pauseIcon = PlayPauseButton.Template.FindName("PauseIcon", PlayPauseButton) as System.Windows.Shapes.Path;
 
-        _isPlaying = !_isPlaying;
-        if (_isPlaying)
-        {
-            if (playIcon != null) playIcon.Visibility = Visibility.Collapsed;
-            if (pauseIcon != null) pauseIcon.Visibility = Visibility.Visible;
-            Debug.WriteLine("[SteeringWheelControl] 遥测效果预览 开始");
-        }
-        else
-        {
-            if (playIcon != null) playIcon.Visibility = Visibility.Visible;
-            if (pauseIcon != null) pauseIcon.Visibility = Visibility.Collapsed;
-            Debug.WriteLine("[SteeringWheelControl] 遥测效果预览 暂停");
-        }
+        if (playIcon != null) playIcon.Visibility = playing ? Visibility.Collapsed : Visibility.Visible;
+        if (pauseIcon != null) pauseIcon.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>播放中切换遥测效果：用新功能重新启动预览</summary>
+    private void TelemetryEffectCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_isTelemetryPreviewRunning) return;
+
+        var effectIndex = TelemetryEffectCombo?.SelectedIndex ?? 0;
+        if (App.TelemetryService?.StartPreview(effectIndex) != true)
+            StopTelemetryPreview();
     }
 
     // ────────── 离合点滑块拖拽 ──────────
@@ -2612,48 +2673,145 @@ public partial class SteeringWheelParameterControl : UserControl
         }
     }
 
-    /// <summary>换挡拨片校准</summary>
+    /// <summary>
+    /// 换挡拨片校准：仅拨片按住时按钮可用，点击后直接下发校准完成命令（无需开始校准）。
+    /// </summary>
     private void ShiftPaddleCalibrate_Click(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not Grid grid) return;
+        if (sender is not Grid) return;
 
-        // 通过已命名的子元素区分左右拨片区域，避免依赖本地化文本内容
-        var parentGrid = grid.Parent as Grid;
-        var isLeftPaddle = parentGrid?.FindName("LeftShiftPaddleStatus") != null;
-
-        var dotName = isLeftPaddle ? "LeftShiftPaddleStatusDot" : "RightShiftPaddleStatusDot";
-        var statusName = isLeftPaddle ? "LeftShiftPaddleStatus" : "RightShiftPaddleStatus";
-        var pathName = isLeftPaddle ? "LeftShiftPaddleCalibratePath" : "RightShiftPaddleCalibratePath";
-
-        var dot = parentGrid?.FindName(dotName) as System.Windows.Shapes.Ellipse;
-        var statusText = parentGrid?.FindName(statusName) as TextBlock;
-        var calibratePath = parentGrid?.FindName(pathName) as System.Windows.Shapes.Path;
-
-        if (statusText != null && statusText.Text == LocalizationService.Instance["WheelParam.WaitingForInput"])
+        var isLeftPaddle = ReferenceEquals(sender, LeftShiftPaddleCalibrateButton);
+        if (isLeftPaddle ? !_leftShiftPaddlePressed : !_rightShiftPaddlePressed)
         {
-            // 切换到已输入状态
-            statusText.Text = LocalizationService.Instance["WheelParam.Entered"];
-            statusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#EEEEEE"));
-            if (dot != null)
-                dot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#8016C642"));
-            if (calibratePath != null)
-            {
-                calibratePath.Fill = new LinearGradientBrush(
-                    (Color)ColorConverter.ConvertFromString("#C60E0E"),
-                    (Color)ColorConverter.ConvertFromString("#600707"),
-                    90);
-            }
+            e.Handled = true;
+            return;
         }
 
-        Debug.WriteLine($"[SteeringWheelControl] {(isLeftPaddle ? "左" : "右")}拨片校准触发");
+        SendPaddleCalibration(
+            isLeftPaddle
+                ? DeviceProtocolService.PaddleCalibrationLeftShift
+                : DeviceProtocolService.PaddleCalibrationRightShift,
+            DeviceProtocolService.CalibrationComplete);
+
+        Debug.WriteLine($"[SteeringWheelControl] {(isLeftPaddle ? "左" : "右")}换挡拨片校准完成命令已下发");
         e.Handled = true;
     }
 
-    /// <summary>开始拨片校准</summary>
+    /// <summary>
+    /// 根据 HID 上报的按键31/32 更新换挡拨片校准状态：
+    /// 按住时显示"已输入"且校准按钮变红可用，松开时恢复"等待输入"并置灰禁用。
+    /// </summary>
+    private void UpdateShiftPaddleCalibrationState(bool leftPressed, bool rightPressed)
+    {
+        if (leftPressed == _leftShiftPaddlePressed && rightPressed == _rightShiftPaddlePressed)
+            return;
+
+        _leftShiftPaddlePressed = leftPressed;
+        _rightShiftPaddlePressed = rightPressed;
+
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, () =>
+        {
+            SetShiftPaddleCalibrationUi(isLeft: true, pressed: leftPressed);
+            SetShiftPaddleCalibrationUi(isLeft: false, pressed: rightPressed);
+        });
+    }
+
+    /// <summary>更新单侧换挡拨片的校准 UI（状态文本、指示灯、校准按钮样式与可用性）</summary>
+    private void SetShiftPaddleCalibrationUi(bool isLeft, bool pressed)
+    {
+        var dot = isLeft ? LeftShiftPaddleStatusDot : RightShiftPaddleStatusDot;
+        var statusText = isLeft ? LeftShiftPaddleStatus : RightShiftPaddleStatus;
+        var calibratePath = isLeft ? LeftShiftPaddleCalibratePath : RightShiftPaddleCalibratePath;
+        var calibrateButton = isLeft ? LeftShiftPaddleCalibrateButton : RightShiftPaddleCalibrateButton;
+
+        if (calibrateButton != null)
+        {
+            calibrateButton.IsEnabled = pressed;
+            calibrateButton.Cursor = pressed ? Cursors.Hand : Cursors.Arrow;
+        }
+
+        if (statusText != null)
+        {
+            statusText.Text = LocalizationService.Instance[
+                pressed ? "WheelParam.Entered" : "WheelParam.WaitingForInput"];
+            statusText.Foreground = new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString(pressed ? "#EEEEEE" : "#80EEEEEE"));
+        }
+
+        if (dot != null)
+        {
+            dot.Fill = new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString(pressed ? "#8016C642" : "#80EEEEEE"));
+        }
+
+        if (calibratePath != null)
+        {
+            calibratePath.Fill = pressed
+                ? new LinearGradientBrush(
+                    (Color)ColorConverter.ConvertFromString("#C60E0E"),
+                    (Color)ColorConverter.ConvertFromString("#600707"),
+                    90)
+                : new SolidColorBrush(Color.FromArgb(0x33, 0xEE, 0xEE, 0xEE));
+        }
+    }
+
+    /// <summary>离合拨片校准：下发校准开始命令并弹出操作提示</summary>
     private void PaddleStartCalibration_Click(object sender, MouseButtonEventArgs e)
     {
-        Debug.WriteLine("[SteeringWheelControl] 开始拨片校准");
+        SendPaddleCalibration(
+            DeviceProtocolService.PaddleCalibrationClutch,
+            DeviceProtocolService.CalibrationStart);
+
+        ShowClutchCalibrationDialog();
         e.Handled = true;
+    }
+
+    /// <summary>显示离合拨片校准弹窗：按动拨片至最大行程后点击"完成"下发校准完成命令</summary>
+    private void ShowClutchCalibrationDialog()
+    {
+        if (Window.GetWindow(this) is not MainWindow mainWindow) return;
+
+        var dialog = mainWindow.GlobalDialog;
+        dialog.Title = LocalizationService.Instance["WheelParam.ClutchCalibrationTitle"];
+        dialog.ShowIcon = false;
+        dialog.ShowCloseButton = false;
+        dialog.ClearButtons();
+
+        dialog.DialogContent = new TextBlock
+        {
+            Text = LocalizationService.Instance["WheelParam.ClutchCalibrationMessage"],
+            FontSize = 22,
+            Foreground = new SolidColorBrush(Color.FromRgb(238, 238, 238)),
+            TextWrapping = TextWrapping.Wrap,
+            TextAlignment = TextAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        dialog.AddButton(LocalizationService.Instance["WheelParam.Complete"], (_, _) =>
+        {
+            SendPaddleCalibration(
+                DeviceProtocolService.PaddleCalibrationClutch,
+                DeviceProtocolService.CalibrationComplete);
+            dialog.Hide();
+        }, isPrimary: true);
+
+        dialog.Show();
+    }
+
+    /// <summary>下发拨片校准命令 (0x21E0)，面盘未连接时跳过</summary>
+    private void SendPaddleCalibration(byte paddle, byte action)
+    {
+        var targetDevice = GetTargetDevice();
+        if (targetDevice == null)
+        {
+            Debug.WriteLine("[SteeringWheelControl] 拨片校准命令未发送：面盘未连接");
+            return;
+        }
+
+        var cmd = DeviceProtocolService.BuildWheelPaddleCalibrationCommand(paddle, action);
+        App.UsbManager?.SendToDevice(targetDevice.DeviceKey, cmd);
+        Debug.WriteLine($"[SteeringWheelControl] 拨片校准命令已发送: paddle={paddle}, action={action}");
     }
 
     // ════════════════════════════════════════════════════════════════
@@ -2684,7 +2842,28 @@ public partial class SteeringWheelParameterControl : UserControl
 
         Debug.WriteLine($"[SteeringWheelControl.OnUsbDeviceConnected] 面盘串口设备已连接: {device.DeviceKey}");
         Debug.WriteLine($"[SteeringWheelControl.OnUsbDeviceConnected] 调用前: _currentPresetName='{_currentPresetName}', _devicePresetName='{_devicePresetName}', _isAppliedPresetPersonal={_isAppliedPresetPersonal}");
-        await Application.Current.Dispatcher.InvokeAsync(async () => await RefreshDeviceInfoAsync());
+
+        // 应用退出时 Dispatcher 会取消尚未执行的派发操作，此时直接跳过，
+        // 避免 async void 中抛出未被捕获的 TaskCanceledException。
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.HasShutdownStarted)
+            return;
+
+        try
+        {
+            // InvokeAsync 返回的内部 Task 需要显式 await，否则刷新逻辑中的异常会被静默丢弃
+            var refreshTask = await dispatcher.InvokeAsync(RefreshDeviceInfoAsync);
+            await refreshTask;
+        }
+        catch (OperationCanceledException)
+        {
+            // Dispatcher 关闭导致派发被取消，退出阶段无需处理
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[SteeringWheelControl.OnUsbDeviceConnected] 刷新设备信息异常: {ex}");
+        }
+
         Debug.WriteLine($"[SteeringWheelControl.OnUsbDeviceConnected] 调用后: _currentPresetName='{_currentPresetName}', _devicePresetName='{_devicePresetName}', _isAppliedPresetPersonal={_isAppliedPresetPersonal}");
     }
 
@@ -2713,6 +2892,30 @@ public partial class SteeringWheelParameterControl : UserControl
         if (App.HidService == null) return;
         App.HidService.WheelDataReceived -= OnWheelHidDataReceived;
         App.HidService.WheelDataReceived += OnWheelHidDataReceived;
+        App.HidService.BaseDataReceived -= OnBaseHidDataReceived;
+        App.HidService.BaseDataReceived += OnBaseHidDataReceived;
+    }
+
+    /// <summary>
+    /// 面盘经基座连接时，基座 HID 转发按键31/32（左上/右上拨片），
+    /// 用于换挡拨片按压检测。
+    /// </summary>
+    private void OnBaseHidDataReceived(UsbDeviceInfo device, HidBaseData data)
+    {
+        if (!_isWheelViaBase || _baseDevice == null) return;
+        if (device.Vid != _baseDevice.Vid || device.Pid != _baseDevice.Pid) return;
+
+        UpdateShiftPaddleCalibrationState(
+            leftPressed: IsHidButtonPressed(data.ButtonBits, 31),
+            rightPressed: IsHidButtonPressed(data.ButtonBits, 32));
+    }
+
+    /// <summary>判断 HID 按键位图中指定按键（1-based）是否按下</summary>
+    private static bool IsHidButtonPressed(byte[] bits, int buttonIndex)
+    {
+        var byteIndex = (buttonIndex - 1) / 8;
+        var bitIndex = (buttonIndex - 1) % 8;
+        return byteIndex >= 0 && byteIndex < bits.Length && (bits[byteIndex] & (1 << bitIndex)) != 0;
     }
 
     /// <summary>取消订阅面盘 HID 数据</summary>
@@ -2720,6 +2923,7 @@ public partial class SteeringWheelParameterControl : UserControl
     {
         if (App.HidService == null) return;
         App.HidService.WheelDataReceived -= OnWheelHidDataReceived;
+        App.HidService.BaseDataReceived -= OnBaseHidDataReceived;
     }
 
     // ════════════════════════════════════════════════════════════════
@@ -2737,6 +2941,11 @@ public partial class SteeringWheelParameterControl : UserControl
         // 仅当面盘直连 USB 时处理
         if (_connectedWheelDevice == null || device.Vid != _connectedWheelDevice.Vid || device.Pid != _connectedWheelDevice.Pid)
             return;
+
+        // 换挡拨片 = 按键31/32：实时更新"已输入"状态与校准按钮可用性
+        UpdateShiftPaddleCalibrationState(
+            leftPressed: data.IsButtonPressed(31),
+            rightPressed: data.IsButtonPressed(32));
 
         // 构建 64 位按键掩码（面盘 HID 协议：字节 14-21）
         ulong mask = 0;
@@ -2880,6 +3089,40 @@ public partial class SteeringWheelParameterControl : UserControl
                 led.Fill = new SolidColorBrush(Color.FromRgb(rgb[0], rgb[1], rgb[2]));
             }
         }
+    }
+
+    /// <summary>
+    /// 下拉框收起态底板：按实际宽高重建单一斜切几何，避免多块拼接在缩放时产生接缝。
+    /// </summary>
+    private void ComboBoxBackgroundPath_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is not Path path)
+            return;
+
+        var width = path.ActualWidth;
+        var height = path.ActualHeight;
+        if (width <= 12 || height <= 12)
+            return;
+
+        path.Data = Geometry.Parse(FormattableString.Invariant(
+            $"M6 0H{width:F2}V{height - 6:F2}L{width - 6:F2} {height:F2}H0V6Z"));
+    }
+
+    /// <summary>
+    /// 下拉框展开层底板：按实际宽高重建单一斜切几何，右侧斜角与主体连成整体。
+    /// </summary>
+    private void ComboBoxPopupBackgroundPath_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is not Path path)
+            return;
+
+        var width = path.ActualWidth;
+        var height = path.ActualHeight;
+        if (width <= 12 || height <= 12)
+            return;
+
+        path.Data = Geometry.Parse(FormattableString.Invariant(
+            $"M0 11H{width - 6:F2}L{width:F2} 5V{height - 6:F2}L{width - 6:F2} {height:F2}H0V11Z"));
     }
 
     private void ActionButton_SizeChanged(object sender, SizeChangedEventArgs e)

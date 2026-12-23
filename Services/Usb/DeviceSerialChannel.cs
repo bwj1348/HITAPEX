@@ -16,13 +16,22 @@ namespace HITAPEX.Services.Usb;
 /// </remarks>
 public class DeviceSerialChannel : IDisposable
 {
+    /// <summary>协议固定帧长度（字节），与 DeviceProtocolService.FrameSize 保持一致</summary>
+    private const int ProtocolFrameSize = 64;
+
     private readonly UsbDeviceInfo _deviceInfo;
     private readonly DeviceLogger _logger;
     private SerialPort? _serialPort;
     private CancellationTokenSource? _readCts;
     private bool _disposed;
 
-    /// <summary>收到原始数据时触发（未经协议解析）</summary>
+    /// <summary>帧重组缓冲：仅由 ReadLoop 单线程读写</summary>
+    private readonly byte[] _rxFrameBuffer = new byte[ProtocolFrameSize];
+
+    /// <summary>当前缓冲中已累积的字节数</summary>
+    private int _rxFrameBytes;
+
+    /// <summary>收到一个完整 64 字节协议帧时触发（已按帧边界重组）</summary>
     public event Action<DeviceSerialChannel, byte[]>? RawDataReceived;
 
     /// <summary>发生错误时触发（包含错误描述字符串）</summary>
@@ -93,6 +102,9 @@ public class DeviceSerialChannel : IDisposable
 
             _serialPort.DiscardInBuffer();
             _serialPort.DiscardOutBuffer();
+
+            // 新连接从干净帧边界开始，丢弃上一次连接遗留的半帧
+            _rxFrameBytes = 0;
 
             SetState(DeviceConnectionState.Connected);
             _deviceInfo.LastConnectedTime = DateTime.Now;
@@ -214,13 +226,9 @@ public class DeviceSerialChannel : IDisposable
                 {
                     _deviceInfo.IncrementBytesReceived(bytesRead);
 
-                    var rawData = new byte[bytesRead];
-                    Array.Copy(readBuffer, 0, rawData, 0, bytesRead);
-                    // 原始数据日志量极大，调试时取消注释
-                    // _logger.Log(DeviceEventType.RawDataReceived, _deviceInfo.DeviceKey,
-                    //     $"接收原始数据: {bytesRead} 字节",
-                    //     $"Hex={BitConverter.ToString(rawData)}");
-                    RawDataReceived?.Invoke(this, rawData);
+                    // 串口一次可能读到半帧、单帧或多帧粘连，
+                    // 按协议固定 64 字节切帧后再上抛，避免协议层把字节块误当完整响应。
+                    AppendAndDispatchFrames(readBuffer, bytesRead);
                 }
             }
             catch (OperationCanceledException)
@@ -249,6 +257,33 @@ public class DeviceSerialChannel : IDisposable
                 ErrorOccurred?.Invoke(this, ex.Message);
                 break;
             }
+        }
+    }
+
+    /// <summary>
+    /// 将任意长度的串口字节流按 64 字节协议帧重组后上抛。
+    /// 不足一帧的数据保留到下一次读取。
+    /// </summary>
+    private void AppendAndDispatchFrames(byte[] data, int count)
+    {
+        var remaining = data.AsSpan(0, count);
+        while (!remaining.IsEmpty)
+        {
+            var take = Math.Min(ProtocolFrameSize - _rxFrameBytes, remaining.Length);
+            remaining[..take].CopyTo(_rxFrameBuffer.AsSpan(_rxFrameBytes));
+            _rxFrameBytes += take;
+            remaining = remaining[take..];
+
+            if (_rxFrameBytes < ProtocolFrameSize)
+                continue;
+
+            // 必须交出独立副本：订阅者可能异步持有该数组，
+            // 不能复用 _rxFrameBuffer。
+            var frame = new byte[ProtocolFrameSize];
+            _rxFrameBuffer.AsSpan(0, ProtocolFrameSize).CopyTo(frame);
+            _rxFrameBytes = 0;
+
+            RawDataReceived?.Invoke(this, frame);
         }
     }
 

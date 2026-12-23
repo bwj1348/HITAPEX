@@ -1,0 +1,96 @@
+<UserControl x:Class="HITAPEX.Setup.Views.WelcomePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lex="clr-namespace:HITAPEX.Setup.Helpers"
+             xmlns:svgc="http://sharpvectors.codeplex.com/svgc/"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             d:DesignWidth="664" d:DesignHeight="440">
+
+    <UserControl.Resources>
+        <!-- 立即安装：256×35，左上/右下 6px 切角 -->
+        <Style x:Key="CutCornerPrimaryButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="256"/>
+            <Setter Property="Height" Value="35"/>
+            <Setter Property="Foreground" Value="#EEEEEE"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontWeight" Value="Regular"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Path x:Name="Bd" Data="M6 0H256V29L250 35H0V6L6 0Z"
+                                  Fill="{StaticResource RedGradient}" Stretch="Fill"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.35"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <!-- 不分行布局：品牌字样整窗居中，安装按钮在其下方 50px，底部控件距底 30px -->
+    <Grid>
+        <!-- 中央品牌字样（385×49，垂直居中） -->
+        <svgc:SvgViewbox Source="/Assets/LogoWordmark.svg"
+                         Width="385" Height="49" Stretch="Uniform"
+                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+
+        <!-- 立即安装：字标顶边 (440-49)/2=195.5，按钮顶边 195.5+49+50=294.5 -->
+        <Button x:Name="InstallButton"
+                Style="{StaticResource CutCornerPrimaryButtonStyle}"
+                HorizontalAlignment="Center" VerticalAlignment="Top"
+                Margin="0,294.5,0,0"
+                Content="{lex:Loc Setup.InstallNow}"
+                Click="InstallBtn_Click"/>
+
+        <!-- 底部：协议勾选（左） / 自定义设置（右），距窗口底部 30px -->
+        <Grid VerticalAlignment="Bottom" Margin="20,0,20,30">
+            <CheckBox x:Name="AgreeCheck" Style="{StaticResource CheckBoxStyle}"
+                      Margin="0" VerticalAlignment="Center">
+                <TextBlock TextWrapping="Wrap" MaxWidth="420" FontSize="16">
+                    <Run Text="{lex:Loc Setup.Agreement}"/>
+                    <Run Text="《" Foreground="#C60E0E"/>
+                    <Hyperlink Click="TermsLink_Click" TextDecorations="None" Foreground="#C60E0E"><Run Text="{lex:Loc Setup.Agreement.ToU}"/></Hyperlink>
+                    <Run Text="》《" Foreground="#C60E0E"/>
+                    <Hyperlink Click="PrivacyLink_Click" TextDecorations="None" Foreground="#C60E0E"><Run Text="{lex:Loc Setup.Agreement.Privacy}"/></Hyperlink>
+                    <Run Text="》" Foreground="#C60E0E"/>
+                </TextBlock>
+            </CheckBox>
+
+            <ToggleButton x:Name="CustomizeToggle" Cursor="Hand" Focusable="False"
+                          HorizontalAlignment="Right" VerticalAlignment="Center"
+                          Click="CustomizeToggle_Click">
+                <ToggleButton.Template>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border Background="Transparent" Padding="4">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{lex:Loc Setup.Customize}"
+                                           Foreground="#EEEEEE" FontSize="16" VerticalAlignment="Center"/>
+                                <Canvas Width="14" Height="8" Margin="10,1,0,0" VerticalAlignment="Center">
+                                    <Path Data="M0.75,6.75 L6.75,0.75 L12.75,6.75"
+                                          Stroke="#EEEEEE" StrokeThickness="1.5"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round">
+                                        <Path.RenderTransform>
+                                            <RotateTransform x:Name="ArrowRotate" Angle="0" CenterX="7" CenterY="4"/>
+                                        </Path.RenderTransform>
+                                    </Path>
+                                </Canvas>
+                            </StackPanel>
+                        </Border>
+                    </ControlTemplate>
+                </ToggleButton.Template>
+            </ToggleButton>
+        </Grid>
+    </Grid>
+</UserControl>

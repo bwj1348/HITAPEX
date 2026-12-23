@@ -34,6 +34,30 @@
 
         <FontFamily x:Key="OrbitronFont">./Assets/Fonts/#Orbitron,Microsoft YaHei</FontFamily>
 
+        <DataTemplate x:Key="GameCoverTemplate">
+            <Grid>
+                <Image Source="{Binding CoverImageUrl}" Stretch="Fill"/>
+                <Grid x:Name="FallbackCover" Visibility="Collapsed">
+                    <Grid.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Offset="0" Color="#46565E"/>
+                            <GradientStop Offset=".55" Color="#182028"/>
+                            <GradientStop Offset="1" Color="#650D19"/>
+                        </LinearGradientBrush>
+                    </Grid.Background>
+                    <Path Fill="#C60E0E" Data="M 0,132 L 220,68 220,71 0,135 Z M 0,140 L 220,76 220,95 0,159 Z"/>
+                    <TextBlock Text="{Binding Abbreviation}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               FontFamily="{StaticResource OrbitronFont}" FontWeight="Black" FontStyle="Italic"
+                               Foreground="#FAFAFA" FontSize="38"/>
+                </Grid>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding CoverImageUrl}" Value="{x:Null}">
+                    <Setter TargetName="FallbackCover" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
         <LinearGradientBrush x:Key="TabSelectedGradient" StartPoint="0,0" EndPoint="0,1">
             <GradientStop Color="#C60E0E" Offset="0"/>
             <GradientStop Color="#600707" Offset="1"/>

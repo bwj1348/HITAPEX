@@ -509,7 +509,7 @@
                                             </ToolTip>
                                         </StackPanel.ToolTip>
                                         <TextBlock Text="{lex:Loc Game.AutoApplyPreset}" FontSize="16" FontWeight="Regular" Foreground="#EEEEEE" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                        <CheckBox x:Name="AutoApplyPresetCheckBox" IsChecked="True" Style="{StaticResource DualStateSvgToggleStyle}" Checked="AutoApplyPreset_Changed" Unchecked="AutoApplyPreset_Changed"/>
+                                        <CheckBox x:Name="AutoApplyPresetCheckBox" Style="{StaticResource DualStateSvgToggleStyle}" Checked="AutoApplyPreset_Changed" Unchecked="AutoApplyPreset_Changed"/>
                                     </StackPanel>
                                 </Grid>
 
@@ -1335,7 +1335,7 @@
                                                 </PathGeometry>
                                             </Grid.Clip>
                                             
-                                            <Image Source="{Binding CoverImageUrl}" Stretch="Fill"/>
+                                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GameCoverTemplate}"/>
                                             
                                             <Grid>
                                                 <Grid.Background>

@@ -469,17 +469,10 @@
                             </Style>
                         </ControlTemplate.Resources>
                         <Grid>
-                            <Grid>
-                                <Border Background="#EEEEEE" Opacity="0.2" Margin="6,0,6,0"/>
-                                <Polygon Points="0,6 6,0 6,6" Fill="#EEEEEE" Opacity="0.2"
-                                         HorizontalAlignment="Left" VerticalAlignment="Top"/>
-                                <Border Background="#EEEEEE" Opacity="0.2" Width="6"
-                                        HorizontalAlignment="Left" Margin="0,6,0,0"/>
-                                <Border Background="#EEEEEE" Opacity="0.2" Width="6"
-                                        HorizontalAlignment="Right" Margin="0,0,0,6"/>
-                                <Polygon Points="0,0 6,0 0,6" Fill="#EEEEEE" Opacity="0.2"
-                                         HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
-                            </Grid>
+                            <!-- 底板：单一斜切几何（左上 / 右下 6px 斜切），左右侧与主体连成一体，避免缩放时多块拼接出现接缝 -->
+                            <Path x:Name="ComboBoxBackgroundPath" Fill="#EEEEEE" Opacity="0.2" Stretch="Fill"
+                                  Data="M6 0H300V29L294 35H0V6L6 0Z"
+                                  SizeChanged="ComboBoxBackgroundPath_SizeChanged"/>
 
                             <ToggleButton x:Name="ToggleButton" Background="Transparent" BorderThickness="0"
                                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
@@ -511,14 +504,11 @@
                                    AllowsTransparency="True" Placement="Bottom"
                                    VerticalOffset="-11" PopupAnimation="Fade">
                                 <Grid Width="{TemplateBinding ActualWidth}">
+                                    <!-- 弹出框背景：单一斜切几何（右上 / 右下 6px 斜切），避免多块拼接产生接缝 -->
                                     <Grid>
-                                        <Border Background="#474747" Margin="0,11,6,0"/>
-                                        <Border Background="#474747" Width="6"
-                                                HorizontalAlignment="Right" Margin="0,11,0,6"/>
-                                        <Polygon Points="0,11 6,5 6,11" Fill="#474747"
-                                                 HorizontalAlignment="Right" VerticalAlignment="Top"/>
-                                        <Polygon Points="0,0 6,0 0,6" Fill="#474747"
-                                                 HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
+                                        <Path x:Name="ComboBoxPopupBackgroundPath" Fill="#474747" Stretch="Fill"
+                                              Data="M0 11H294L300 5V29L294 35H0V11Z"
+                                              SizeChanged="ComboBoxPopupBackgroundPath_SizeChanged"/>
                                         <Border Height="1" Background="#EEEEEE" VerticalAlignment="Top"
                                                 Margin="0,11,6,0"/>
                                         <Line X1="0" Y1="11" X2="6" Y2="6"

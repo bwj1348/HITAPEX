@@ -11,13 +11,93 @@
              d:DesignHeight="924" d:DesignWidth="1342"
              Background="Transparent"
              Focusable="True"
-             Loaded="SettingsUserControl_Loaded">
+             Loaded="SettingsUserControl_Loaded"
+             Unloaded="SettingsUserControl_Unloaded">
 
     <UserControl.Resources>
         <LinearGradientBrush x:Key="TabSelectedGradient" StartPoint="0,0" EndPoint="0,1">
             <GradientStop Color="#C60E0E" Offset="0"/>
             <GradientStop Color="#600707" Offset="1"/>
         </LinearGradientBrush>
+
+        <!-- 头像渐隐遮罩：从中间开始向下渐隐（用于头像图片与悬停遮罩，编辑图标不受影响）
+             用绝对坐标 0→200 对齐容器可见区域：图片 UniformToFill 放大会溢出容器，
+             若用默认的相对坐标渐变，边界框按"图片完整尺寸"计算，容器底边处便无法达到全透明 -->
+        <LinearGradientBrush x:Key="AvatarFadeMask"
+                             MappingMode="Absolute"
+                             StartPoint="0,0" EndPoint="0,200">
+            <GradientStop Color="#FFFFFFFF" Offset="0.5"/>
+            <GradientStop Color="#00FFFFFF" Offset="1"/>
+        </LinearGradientBrush>
+
+        <!-- 默认头像渐隐遮罩：对应原 SVG 内 mask 的 60%→80%→100% 渐隐 -->
+        <LinearGradientBrush x:Key="DefaultAvatarFadeMask"
+                             MappingMode="Absolute"
+                             StartPoint="0,0" EndPoint="0,200">
+            <GradientStop Color="#FFFFFFFF" Offset="0.6"/>
+            <GradientStop Color="#80FFFFFF" Offset="0.8"/>
+            <GradientStop Color="#00FFFFFF" Offset="1"/>
+        </LinearGradientBrush>
+
+        <!-- 默认头像（用户未设置头像时显示）：原 SVG 的 <mask> 不被 SharpVectors 支持，
+             改为 WPF 原生矢量绘制，人形剪影 + 垂直渐变，底部渐隐由 DefaultAvatarFadeMask 实现。
+             透明底矩形用于固定绘制边界为 224×200，肩部路径与画布求交避免越界撑大边界 -->
+        <DrawingImage x:Key="DefaultAvatarDrawing">
+            <DrawingImage.Drawing>
+                <DrawingGroup>
+                    <DrawingGroup.ClipGeometry>
+                        <RectangleGeometry Rect="0,0,224,200"/>
+                    </DrawingGroup.ClipGeometry>
+                    <!-- 固定画布边界 -->
+                    <GeometryDrawing Brush="Transparent">
+                        <GeometryDrawing.Geometry>
+                            <RectangleGeometry Rect="0,0,224,200"/>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <!-- 头部圆形 -->
+                    <GeometryDrawing>
+                        <GeometryDrawing.Geometry>
+                            <EllipseGeometry Center="111.999,77.7143" RadiusX="49.7143" RadiusY="49.7143"/>
+                        </GeometryDrawing.Geometry>
+                        <GeometryDrawing.Brush>
+                            <LinearGradientBrush MappingMode="Absolute"
+                                                 StartPoint="111.999,28" EndPoint="111.999,127.429">
+                                <GradientStop Color="#FF797980" Offset="0"/>
+                                <GradientStop Color="#FF252525" Offset="1"/>
+                            </LinearGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+                    <!-- 肩部轮廓（与 224×200 画布求交，等价于原 SVG mask 的裁剪） -->
+                    <GeometryDrawing>
+                        <GeometryDrawing.Geometry>
+                            <CombinedGeometry GeometryCombineMode="Intersect">
+                                <CombinedGeometry.Geometry1>
+                                    <PathGeometry Figures="M228 260C228 229.234 215.779 199.729 194.024 177.975C172.27 156.221 142.765 144 112 144C81.2349 144 51.7298 156.221 29.9756 177.975C8.2214 199.729 -4 229.234 -4 259.999L228 260Z"/>
+                                </CombinedGeometry.Geometry1>
+                                <CombinedGeometry.Geometry2>
+                                    <RectangleGeometry Rect="0,0,224,200"/>
+                                </CombinedGeometry.Geometry2>
+                            </CombinedGeometry>
+                        </GeometryDrawing.Geometry>
+                        <GeometryDrawing.Brush>
+                            <LinearGradientBrush MappingMode="Absolute"
+                                                 StartPoint="112,144" EndPoint="112,376">
+                                <GradientStop Color="#FF797980" Offset="0"/>
+                                <GradientStop Color="#FF4F4F52" Offset="0.1"/>
+                                <GradientStop Color="#FF2F2F30" Offset="0.25"/>
+                                <GradientStop Color="#FF2A2A2A" Offset="0.3"/>
+                                <GradientStop Color="#FF272728" Offset="0.4"/>
+                                <GradientStop Color="#FF252525" Offset="0.5"/>
+                            </LinearGradientBrush>
+                        </GeometryDrawing.Brush>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingImage.Drawing>
+        </DrawingImage>
+
+        <!-- 头像下方点阵装饰的形状（224×63：左上/右上圆角、右侧斜切） -->
+        <PathGeometry x:Key="DotsDecorGeometry"
+                      Figures="M0 14C0 11.2386 2.23858 9 5 9H141.929C143.255 9 144.527 8.47322 145.464 7.53553L151.536 1.46446C152.473 0.526783 153.745 0 155.071 0H219C221.761 0 224 2.23858 224 5V13.9289C224 15.255 223.473 16.5268 222.536 17.4645L178.464 61.5355C177.527 62.4732 176.255 63 174.929 63H5C2.23858 63 0 60.7614 0 58V14Z"/>
 
         <Style x:Key="SettingsTabButtonStyle" TargetType="RadioButton">
             <Setter Property="Foreground" Value="#FFFFFF"/>
@@ -935,6 +1015,9 @@
                                                            Foreground="#EEEEEE"
                                                            FontSize="16"
                                                            FontFamily="{StaticResource OrbitronFont}"
+                                                           TextWrapping="Wrap"
+                                                           LineHeight="20"
+                                                           Margin="0,0,10,0"
                                                            VerticalAlignment="Center"/>
                                                     <Button Grid.Column="5"
                                                          Content="{lex:Loc Settings.Update}"
@@ -973,1096 +1056,713 @@
                 </Grid>
 
                 <Grid x:Name="AccountSettingsContent" Visibility="Collapsed">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-
-                    <!-- 左侧：用户资料 + 安全设置 -->
-                    <StackPanel Grid.Column="0">
-                        <!-- 用户资料 -->
-                        <Border>
-                            <StackPanel>
-                                <StackPanel Style="{StaticResource SectionTitleContainerStyle}" Margin="0,0,0,20">
-                                    <Grid Width="8" Height="26" Effect="{StaticResource TitleIconShadow}">
-                                        <Path Data="M0 2L2 0H4L0 4V2Z M8 0H6L0 6V26H5L8 23V0Z" Fill="{StaticResource TabSelectedGradient}"/>
-                                    </Grid>
-                                    <TextBlock Text="{lex:Loc Settings.UserProfile}" Style="{StaticResource SectionTitleStyle}"/>
-                                </StackPanel>
-
-                                <!-- 未登录状态：默认头像 + 提示文本 -->
-                                <StackPanel x:Name="NotLoggedInProfilePanel"
-                                            Orientation="Horizontal" Margin="0,0,0,20" Visibility="Visible">
-                                    <Grid Width="116" Height="116">
-                                        <Path Data="M116 0H0V116H102.08L116 102.08V0Z"
-                                              Stretch="Fill"
-                                              Fill="#EEEEEE"/>
-                                        <Viewbox Width="53" Height="58"
-                                                 HorizontalAlignment="Center"
-                                                 VerticalAlignment="Center">
-                                            <Canvas Width="56" Height="58">
-                                                <Path Fill="#A1A1A1" Stroke="#A1A1A1"
-                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                    <Path.Data>
-                                                        <GeometryGroup>
-                                                            <PathGeometry Figures="M27.6201 0.5C35.6283 0.5 42.12 6.99185 42.1201 15C42.1201 23.0082 35.6284 29.5 27.6201 29.5C19.612 29.4999 13.1201 23.0082 13.1201 15C13.1202 6.99192 19.612 0.500106 27.6201 0.5Z"/>
-                                                            <PathGeometry Figures="M27.6221 37.0801C33.6502 37.0801 39.5225 38.9944 44.3926 42.5469C49.2627 46.0995 52.8789 51.1074 54.7197 56.8477C54.7684 56.9997 54.7416 57.1659 54.6475 57.2949C54.5534 57.4237 54.4036 57.4999 54.2441 57.5H1C0.840285 57.5 0.689829 57.424 0.595703 57.2949C0.50169 57.166 0.474825 56.9996 0.523438 56.8477C2.36425 51.1074 5.98054 46.0995 10.8506 42.5469C15.7207 38.9942 21.5938 37.0801 27.6221 37.0801Z"/>
-                                                        </GeometryGroup>
-                                                    </Path.Data>
-                                                </Path>
-                                            </Canvas>
-                                        </Viewbox>
-                                    </Grid>
-
-                                    <Grid Width="464" Height="116" Margin="20,0,0,0">
-                                        <Path Data="M5 16.4737V121H457L469 109.526V5H17L5 16.4737Z"
-                                              Stretch="Fill"
-                                              Fill="#33EEEEEE"/>
-                                        <StackPanel VerticalAlignment="Center" Margin="21,0,0,0">
-                                            <TextBlock Text="{lex:Loc Settings.NotLoggedIn}"
-                                                       Foreground="#EEEEEE"
-                                                       FontSize="16"
-                                                       FontWeight="Bold"/>
-                                            <TextBlock Text="{lex:Loc Settings.LoginToSync}"
-                                                       Foreground="#99EEEEEE"
-                                                       FontSize="16"
-                                                       FontWeight="Regular"
-                                                       Margin="0,10,0,0"/>
-                                            <TextBlock Text="{lex:Loc Settings.LoginFullFeatures}"
-                                                       Foreground="#99EEEEEE"
-                                                       FontSize="16"
-                                                       FontWeight="Regular"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
-
-                                <!-- 已登录状态：用户头像 + 用户名/邮箱信息 -->
-                                <StackPanel x:Name="LoggedInProfilePanel"
-                                            Orientation="Horizontal" Margin="0,0,0,20"
-                                            Visibility="Collapsed">
-                                    <!-- 用户头像 116x116 + 悬停遮罩与编辑图标 -->
-                                    <Button x:Name="AvatarButton"
-                                            Width="116" Height="116"
-                                            Cursor="Hand"
-                                            Click="AvatarButton_Click">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Grid Width="116" Height="116">
-                                                    <Path Data="M116 0H0V116H102.08L116 102.08V0Z"
-                                                          Stretch="Fill"
-                                                          Fill="#EEEEEE"/>
-                                                    <Image x:Name="AvatarImage"
-                                                           Source="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Content}"
-                                                           Stretch="UniformToFill"
-                                                           Width="116" Height="116">
-                                                        <Image.Clip>
-                                                            <PathGeometry Figures="M116 0H0V116H102.08L116 102.08V0Z"/>
-                                                        </Image.Clip>
-                                                    </Image>
-                                                    <!-- 悬停遮罩 -->
-                                                    <Path x:Name="HoverOverlay"
-                                                          Data="M116 0H0V116H102.08L116 102.08V0Z"
-                                                          Stretch="Fill"
-                                                          Fill="#991B1B1B"
-                                                          Visibility="Collapsed"/>
-                                                    <!-- 编辑图标 -->
-                                                    <Viewbox x:Name="EditIcon"
-                                                             Width="53" Height="53"
-                                                             Visibility="Collapsed">
-                                                        <Canvas Width="53" Height="53">
-                                                            <Path Stroke="#EEEEEE" StrokeThickness="3"
-                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                                <Path.Data>
-                                                                    <GeometryGroup>
-                                                                        <PathGeometry Figures="M18.8064 18.8073C23.5859 18.8073 27.4605 14.933 27.4605 10.1537C27.4605 5.37438 23.5859 1.5 18.8064 1.5C14.0269 1.5 10.1523 5.37438 10.1523 10.1537C10.1523 14.933 14.0269 18.8073 18.8064 18.8073Z"/>
-                                                                        <PathGeometry Figures="M13.0388 47.653H1.5V41.8839C1.53062 38.9524 2.30378 36.0765 3.74726 33.5248C5.19075 30.9731 7.25746 28.8288 9.75435 27.2923C12.2512 25.7559 15.0968 24.8773 18.0254 24.7386C20.9539 24.6 23.8698 25.2059 26.5007 26.4996"/>
-                                                                        <PathGeometry Figures="M51.4998 32.2697L33.3839 50.3847L25.1914 51.5L26.3453 43.3079L44.4227 25.1929L51.4998 32.2697Z"/>
-                                                                    </GeometryGroup>
-                                                                </Path.Data>
-                                                            </Path>
-                                                        </Canvas>
-                                                    </Viewbox>
-                                                </Grid>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="HoverOverlay" Property="Visibility" Value="Visible"/>
-                                                        <Setter TargetName="EditIcon" Property="Visibility" Value="Visible"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                    </Button>
-
-                                    <!-- 用户名 / 邮箱信息（2行3列网格，列对齐） -->
-                                    <Grid Margin="20,0,0,0" VerticalAlignment="Top" Grid.IsSharedSizeScope="True" Width="464">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" SharedSizeGroup="IconCol"/>
-                                            <ColumnDefinition Width="Auto" SharedSizeGroup="LabelCol"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="10"/>
-                                            <RowDefinition Height="Auto"/>
-                                        </Grid.RowDefinitions>
-
-                                        <!-- 行0：用户名 -->
-                                        <Viewbox Grid.Row="0" Grid.Column="0"
-                                                 Width="14" Height="15"
-                                                 VerticalAlignment="Center"
-                                                 HorizontalAlignment="Left"
-                                                 Margin="0,0,10,0">
-                                            <Canvas Width="14" Height="15">
-                                                <Path Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                    <Path.Data>
-                                                        <GeometryGroup>
-                                                            <PathGeometry Figures="M6.92969 7.25C8.72461 7.25 10.1797 5.79493 10.1797 4C10.1797 2.20507 8.72461 0.75 6.92969 0.75C5.13476 0.75 3.67969 2.20507 3.67969 4C3.67969 5.79493 5.13476 7.25 6.92969 7.25Z"/>
-                                                            <PathGeometry Figures="M13.11 13.7503C12.6902 12.4412 11.8655 11.2992 10.7548 10.489C9.64409 9.67877 8.3048 9.24219 6.93 9.24219C5.5552 9.24219 4.21591 9.67877 3.10522 10.489C1.99453 11.2992 1.16982 12.4412 0.75 13.7503H13.11Z"/>
-                                                        </GeometryGroup>
-                                                    </Path.Data>
-                                                </Path>
-                                            </Canvas>
-                                        </Viewbox>
-                                        <TextBlock Grid.Row="0" Grid.Column="1"
-                                                   Text="{lex:Loc Settings.Username}"
-                                                   Foreground="#EEEEEE"
-                                                   FontSize="16"
-                                                   VerticalAlignment="Center"
-                                                   HorizontalAlignment="Left"
-                                                   Margin="0,0,10,0"/>
-                                        <Grid Grid.Row="0" Grid.Column="2"
-                                              Height="38"
-                                              VerticalAlignment="Center"
-                                              Margin="0,0,0,0"
-                                              SizeChanged="InputBorder_SizeChanged">
-                                            <Path Stretch="Fill"
-                                                  Fill="#33EEEEEE"/>
-                                            <TextBlock x:Name="UsernameText"
-                                                       Text="Racer"
-                                                       Foreground="#EEEEEE"
-                                                       FontSize="16"
-                                                       FontFamily="{StaticResource OrbitronFont}"
-                                                       VerticalAlignment="Center"
-                                                       Margin="20,0,0,0"/>
-                                        </Grid>
-
-                                        <!-- 行1：邮箱 -->
-                                        <Viewbox Grid.Row="2" Grid.Column="0"
-                                                 Width="18" Height="14"
-                                                 VerticalAlignment="Center"
-                                                 HorizontalAlignment="Left"
-                                                 Margin="0,0,10,0">
-                                            <Canvas Width="18" Height="14">
-                                                <Path Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                    <Path.Data>
-                                                        <GeometryGroup>
-                                                            <PathGeometry Figures="M16.75 0.75V11.6591C16.75 12.2616 16.3918 12.75 15.95 12.75H1.55C1.10817 12.75 0.75 12.2616 0.75 11.6591V0.75L8.75 7.25L16.75 0.75Z"/>
-                                                            <PathGeometry Figures="M0.75 0.75H8.75045H16.75"/>
-                                                        </GeometryGroup>
-                                                    </Path.Data>
-                                                </Path>
-                                            </Canvas>
-                                        </Viewbox>
-                                        <TextBlock Grid.Row="2" Grid.Column="1"
-                                                   Text="{lex:Loc Settings.Email}"
-                                                   Foreground="#EEEEEE"
-                                                   FontSize="16"
-                                                   VerticalAlignment="Center"
-                                                   HorizontalAlignment="Left"
-                                                   Margin="0,0,10,0"/>
-                                        <Grid Grid.Row="2" Grid.Column="2"
-                                              Height="38"
-                                              VerticalAlignment="Center"
-                                              SizeChanged="InputBorder_SizeChanged">
-                                            <Path Stretch="Fill"
-                                                  Fill="#33EEEEEE"/>
-                                            <TextBlock x:Name="EmailText"
-                                                       Text="Racer@Mail.com"
-                                                       Foreground="#EEEEEE"
-                                                       FontSize="16"
-                                                       FontFamily="{StaticResource OrbitronFont}"
-                                                       VerticalAlignment="Center"
-                                                       Margin="20,0,0,0"/>
-                                        </Grid>
-                                    </Grid>
-                                </StackPanel>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- 安全设置 -->
-                        <Border>
-                            <StackPanel>
-                                <StackPanel Style="{StaticResource SectionTitleContainerStyle}" Margin="0,0,0,20">
-                                    <Grid Width="8" Height="26" Effect="{StaticResource TitleIconShadow}">
-                                        <Path Data="M0 2L2 0H4L0 4V2Z M8 0H6L0 6V26H5L8 23V0Z" Fill="{StaticResource TabSelectedGradient}"/>
-                                    </Grid>
-                                    <TextBlock Text="{lex:Loc Settings.SecuritySettings}" Style="{StaticResource SectionTitleStyle}"/>
-                                </StackPanel>
-
-                                <!-- 未登录状态 -->
-                                <Grid x:Name="NotLoggedInSecurityPanel" Width="600" Height="98" Visibility="Visible">
-                                    <Path Data="M5 16.4737V103H593L605 91.5263V5H17L5 16.4737Z"
-                                          Stretch="Fill"
-                                          Fill="#33EEEEEE"/>
-                                    <StackPanel VerticalAlignment="Center" Margin="21,0,0,0">
-                                        <TextBlock Text="{lex:Loc Settings.AccountSecurityTitle}"
-                                                   Foreground="#EEEEEE"
-                                                   FontSize="16"
-                                                   FontWeight="Bold"
-                                                   HorizontalAlignment="Left"/>
-                                        <TextBlock Text="{lex:Loc Settings.LoginSecurityOptions}"
-                                                   Foreground="#99EEEEEE"
-                                                   FontSize="16"
-                                                   FontWeight="Regular"
-                                                   MaxWidth="560"
-                                                   TextWrapping="Wrap"
-                                                   HorizontalAlignment="Left"
-                                                   Margin="0,10,0,0"/>
-                                    </StackPanel>
-                                </Grid>
-
-                                <!-- 已登录状态 -->
-                                <!-- 已登录状态：12行2列网格 -->
-                                <Grid x:Name="LoggedInSecurityPanel" Visibility="Collapsed" Width="600">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
 
-                                    <!-- Row 0: 修改用户名 标题 (span 2) -->
-                                    <StackPanel Grid.Row="0" Grid.ColumnSpan="2"
-                                                Orientation="Horizontal" Margin="0,0,0,10">
-                                        <Viewbox Width="15" Height="15" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <Canvas Width="15" Height="15">
-                                                <Path Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                    <Path.Data>
-                                                        <GeometryGroup>
-                                                            <PathGeometry Figures="M0.75 13.75H11.7445"/>
-                                                            <PathGeometry Figures="M6.74751 10.2516L3.74902 10.7913L4.24877 7.75267L10.9754 1.04567C11.0683 0.95198 11.1788 0.877619 11.3006 0.826873C11.4224 0.776127 11.5531 0.75 11.685 0.75C11.817 0.75 11.9476 0.776127 12.0694 0.826873C12.1912 0.877619 12.3017 0.95198 12.3947 1.04567L13.4541 2.10519C13.5478 2.19811 13.6222 2.30867 13.6729 2.43047C13.7237 2.55228 13.7498 2.68292 13.7498 2.81488C13.7498 2.94683 13.7237 3.07748 13.6729 3.19928C13.6222 3.32109 13.5478 3.43164 13.4541 3.52456L6.74751 10.2516Z"/>
-                                                        </GeometryGroup>
-                                                    </Path.Data>
-                                                </Path>
-                                            </Canvas>
-                                        </Viewbox>
-                                        <TextBlock Text="{lex:Loc Settings.ChangeUsername}"
-                                                   Foreground="#EEEEEE" FontSize="16" FontWeight="Bold"
-                                                   VerticalAlignment="Center"/>
-                                    </StackPanel>
-
-                                    <!-- Row 1: 新用户名 -->
-                                    <TextBlock Grid.Row="1" Grid.Column="0"
-                                               Text="{lex:Loc Settings.NewUsername}"
-                                               Foreground="#EEEEEE" FontSize="16"
-                                               VerticalAlignment="Center" HorizontalAlignment="Left"
-                                               Margin="0,0,10,10"/>
-                                    <Grid Grid.Row="1" Grid.Column="1" MaxWidth="511" Height="38" HorizontalAlignment="Right"
-                                          Margin="0,0,0,10" SizeChanged="InputBorder_SizeChanged">
-                                        <Path x:Name="UsernameInputPath" Stretch="Fill" Fill="#33EEEEEE"/>
-                                        <TextBox x:Name="NewUsernameTextBox"
-                                                 Foreground="#EEEEEE" FontSize="16"
-                                                 CaretBrush="#EEEEEE" Background="Transparent" BorderThickness="0"
-                                                 VerticalAlignment="Center" Margin="15,0,40,0"
-                                                 PreviewMouseLeftButtonDown="Input_PreviewMouseLeftButtonDown"/>
-                                        <TextBlock x:Name="NewUsernamePlaceholder" Grid.Column="0"
-                                                   Text="{lex:Loc Settings.NewUsernamePlaceholder}"
-                                                   Foreground="#99EEEEEE" FontSize="16"
-                                                   VerticalAlignment="Center" Margin="15,0,0,0" IsHitTestVisible="False"/>
-                                        <Button Width="17" Height="17"
-                                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,15,0"
-                                                Cursor="Hand" Click="ClearInputButton_Click" Tag="NewUsernameTextBox">
+                                    <!-- 未登录：居中内容（插图 / 标题 / 说明 / 登录注册按钮 / 分隔线 / 提示） -->
+                                    <StackPanel x:Name="NotLoggedInContent" Grid.ColumnSpan="2"
+                                                HorizontalAlignment="Center" VerticalAlignment="Top"
+                                                Margin="0,100,0,0"
+                                                Visibility="Collapsed">
+                                        <!-- 第一行：插图 -->
+                                        <Image Source="/Assets/image239.png"
+                                               Width="320" Height="253"
+                                               HorizontalAlignment="Center"/>
+                                        <!-- 第二行：标题 -->
+                                        <TextBlock Text="{lex:Loc Settings.LoginTitle}"
+                                                   Foreground="#FFFFFF" FontSize="30" FontWeight="Bold" FontFamily="{StaticResource OrbitronFont}"
+                                                   HorizontalAlignment="Center" Margin="0,20,0,0"/>
+                                        <!-- 第三行：说明 -->
+                                        <TextBlock Text="{lex:Loc Settings.LoginBenefits}"
+                                                   Foreground="#FFFFFF" FontSize="18"
+                                                   HorizontalAlignment="Center" Margin="0,20,0,0"/>
+                                        <!-- 第四行：登录/注册按钮 -->
+                                        <Button Width="168" Height="50"
+                                                HorizontalAlignment="Center" Cursor="Hand"
+                                                Margin="0,20,0,0"
+                                                Click="LoginNowButton_Click">
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Canvas Width="17" Height="17" Background="Transparent">
-                                                        <Path Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                            <Path.Data>
-                                                                <GeometryGroup>
-                                                                    <PathGeometry Figures="M10.695 5.80371L5.80273 10.696"/>
-                                                                    <PathGeometry Figures="M5.80273 5.80371L10.695 10.696"/>
-                                                                    <PathGeometry Figures="M8.25 15.75C12.3921 15.75 15.75 12.3921 15.75 8.25C15.75 4.10786 12.3921 0.75 8.25 0.75C4.10786 0.75 0.75 4.10786 0.75 8.25C0.75 12.3921 4.10786 15.75 8.25 15.75Z"/>
-                                                                </GeometryGroup>
-                                                            </Path.Data>
-                                                        </Path>
-                                                    </Canvas>
+                                                    <Grid Width="168" Height="50">
+                                                        <Path Data="M0 6V50H162L168 44V0H6L0 6Z"
+                                                              Stretch="Fill" Opacity="0.8"
+                                                              Fill="{StaticResource TabSelectedGradient}"/>
+                                                        <StackPanel Orientation="Horizontal"
+                                                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <TextBlock Text="{lex:Loc Settings.LoginOrRegister}"
+                                                                       Foreground="#FFFFFF" FontSize="22" FontWeight="Bold"
+                                                                       VerticalAlignment="Center"/>
+                                                            <!-- 文本右侧箭头 -->
+                                                            <Viewbox Width="13" Height="23" Margin="10,0,0,0"
+                                                                     VerticalAlignment="Center">
+                                                                <Canvas Width="13" Height="23">
+                                                                    <Path Data="M1.41406 1.41406L11.4141 11.4141L1.41406 21.4141"
+                                                                          Stroke="#EEEEEE" StrokeThickness="2"
+                                                                          StrokeStartLineCap="Square" StrokeEndLineCap="Square"
+                                                                          StrokeLineJoin="Round"/>
+                                                                </Canvas>
+                                                            </Viewbox>
+                                                        </StackPanel>
+                                                    </Grid>
                                                 </ControlTemplate>
                                             </Button.Template>
                                         </Button>
-                                        <!-- 错误提示浮层（只覆盖输入文字区，右侧清除按钮保留） -->
-                                        <StackPanel x:Name="UsernameErrorOverlay" Orientation="Horizontal"
-                                                    HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                    Margin="15,0,0,0"
-                                                    IsHitTestVisible="False" Visibility="Collapsed">
-                                            <Viewbox Width="17" Height="17" Margin="0,0,10,0">
-                                                <Canvas Width="17" Height="17">
-                                                    <Path Stroke="#C60E0E" StrokeThickness="1.5"
+                                        <!-- 第五行：分隔线 -->
+                                        <Rectangle Height="2" Width="494" Fill="#4DEEEEEE"
+                                                   HorizontalAlignment="Center" Margin="0,100,0,0"/>
+                                        <!-- 第六行：提示（前置信息图标） -->
+                                        <StackPanel Orientation="Horizontal"
+                                                    HorizontalAlignment="Center" Margin="0,20,0,0">
+                                            <Viewbox Width="22" Height="22" VerticalAlignment="Center">
+                                                <Canvas Width="22" Height="22">
+                                                    <Path Stroke="#C60E0E" StrokeThickness="2"
                                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                                          Data="M8.25 15.75C12.3921 15.75 15.75 12.3921 15.75 8.25C15.75 4.10786 12.3921 0.75 8.25 0.75C4.10786 0.75 0.75 4.10786 0.75 8.25C0.75 12.3921 4.10786 15.75 8.25 15.75Z"/>
-                                                    <Path Stroke="#C60E0E" StrokeThickness="1.5"
+                                                          Data="M21 11C21 5.47716 16.5228 1 11 1C5.47715 1 1 5.47716 1 11C1 16.5228 5.47715 21 11 21C16.5228 21 21 16.5228 21 11Z"/>
+                                                    <Path Stroke="#C60E0E" StrokeThickness="2"
                                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                                          Data="M8.28809 4.25V8.28846"/>
+                                                          Data="M11.0469 16.3335V10.9489"/>
                                                     <Path Fill="#C60E0E"
-                                                          Data="M8.28718 11.9425C8.73326 11.9425 9.09488 11.5809 9.09488 11.1348C9.09488 10.6888 8.73326 10.3271 8.28718 10.3271C7.84111 10.3271 7.47949 10.6888 7.47949 11.1348C7.47949 11.5809 7.84111 11.9425 8.28718 11.9425Z"/>
+                                                          Data="M11.0457 6.07711C11.6404 6.07711 12.1226 6.55927 12.1226 7.15403C12.1226 7.7488 11.6404 8.23096 11.0457 8.23096C10.4509 8.23096 9.96875 7.7488 9.96875 7.15403C9.96875 6.55927 10.4509 6.07711 11.0457 6.07711Z"/>
                                                 </Canvas>
                                             </Viewbox>
-                                            <TextBlock x:Name="UsernameErrorText" Foreground="#C60E0E" FontSize="16" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{lex:Loc Settings.LoginFeaturesHint}"
+                                                       Foreground="#FFFFFF" FontSize="16"
+                                                       VerticalAlignment="Center" Margin="10,0,0,0"/>
                                         </StackPanel>
-                                    </Grid>
-
-                                    <!-- Row 2: 修改用户名 确认/取消 -->
-                                    <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal"
-                                                HorizontalAlignment="Center" Margin="0,0,0,20">
-                                        <Button x:Name="ConfirmUsernameBtn" Height="27" Cursor="Hand" Margin="0,0,100,0"
-                                                Click="ConfirmChangeUsername_Click">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Grid Height="27" MinWidth="122"
-                                                          SizeChanged="ConfirmButtonBg_SizeChanged">
-                                                        <Path Stretch="Fill" Fill="{StaticResource TabSelectedGradient}"/>
-                                                        <TextBlock Text="{lex:Loc Settings.ConfirmChange}"
-                                                                   Foreground="#FFFFFF" FontSize="16" FontWeight="Bold"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                   Margin="8,0"/>
-                                                    </Grid>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                        </Button>
-                                        <Button x:Name="CancelUsernameBtn" Height="27" Cursor="Hand"
-                                                Click="CancelChange_Click" Tag="ChangeUsername">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Grid Height="27" MinWidth="122"
-                                                          SizeChanged="ConfirmButtonBg_SizeChanged">
-                                                        <Path Stretch="Fill" Fill="#CC3B3B3B"/>
-                                                        <TextBlock Text="{lex:Loc Settings.CancelChange}"
-                                                                   Foreground="#EEEEEE" FontSize="16" FontWeight="Bold"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                   Margin="8,0"/>
-                                                    </Grid>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                        </Button>
                                     </StackPanel>
 
-                                    <!-- Row 3: 修改密码 标题 (span 2) -->
-                                    <StackPanel Grid.Row="3" Grid.ColumnSpan="2"
-                                                Orientation="Horizontal" Margin="0,0,0,10">
-                                        <Viewbox Width="15" Height="15" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <Canvas Width="15" Height="15">
-                                                <Path Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                    <Path.Data>
-                                                        <GeometryGroup>
-                                                            <PathGeometry Figures="M0.75 13.75H11.7445"/>
-                                                            <PathGeometry Figures="M6.74751 10.2516L3.74902 10.7913L4.24877 7.75267L10.9754 1.04567C11.0683 0.95198 11.1788 0.877619 11.3006 0.826873C11.4224 0.776127 11.5531 0.75 11.685 0.75C11.817 0.75 11.9476 0.776127 12.0694 0.826873C12.1912 0.877619 12.3017 0.95198 12.3947 1.04567L13.4541 2.10519C13.5478 2.19811 13.6222 2.30867 13.6729 2.43047C13.7237 2.55228 13.7498 2.68292 13.7498 2.81488C13.7498 2.94683 13.7237 3.07748 13.6729 3.19928C13.6222 3.32109 13.5478 3.43164 13.4541 3.52456L6.74751 10.2516Z"/>
-                                                        </GeometryGroup>
-                                                    </Path.Data>
-                                                </Path>
-                                            </Canvas>
-                                        </Viewbox>
-                                        <TextBlock Text="{lex:Loc Settings.ChangePassword}"
-                                                   Foreground="#EEEEEE" FontSize="16" FontWeight="Bold"
-                                                   VerticalAlignment="Center"/>
-                                    </StackPanel>
-
-                                    <!-- Row 4: 当前密码 -->
-                                    <TextBlock Grid.Row="4" Grid.Column="0"
-                                               Text="{lex:Loc Settings.CurrentPassword}"
-                                               Foreground="#EEEEEE" FontSize="16"
-                                               VerticalAlignment="Center" HorizontalAlignment="Left"
-                                               Margin="0,0,10,10"/>
-                                    <Grid Grid.Row="4" Grid.Column="1" MaxWidth="511" Height="38" HorizontalAlignment="Right"
-                                          Margin="0,0,0,10" SizeChanged="InputBorder_SizeChanged">
-                                        <Path x:Name="CurrentPasswordInputPath" Stretch="Fill" Fill="#33EEEEEE"/>
-                                        <Grid>
+                                    <!-- 左侧：头像 + 个人资料标签 + 退出登录（仅已登录显示） -->
+                                    <StackPanel x:Name="LoggedInLeftPanel" Grid.Column="0" Width="250"
+                                                VerticalAlignment="Top" Visibility="Visible">
+                                        <!-- 用户头像卡片（整块为普通容器，仅中间头像区域可点击） -->
+                                        <Grid Width="250" Height="327" HorizontalAlignment="Center">
+                                                            <!-- 容器级裁剪：裁掉描边落在形状外侧的部分，实现"只显示向内 3px" -->
+                                                            <Grid.Clip>
+                                                                <PathGeometry Figures="M0 20C0 17.2386 2.23858 15 5 15H74.9289C76.255 15 77.5268 14.4732 78.4645 13.5355L90.5355 1.46447C91.4732 0.526785 92.745 0 94.0711 0L245 0C247.761 0 250 2.23858 250 5V252.929C250 254.255 249.473 255.527 248.536 256.464L179.464 325.536C178.527 326.473 177.255 327 175.929 327H5C2.23858 327 0 324.761 0 322L0 20Z"/>
+                                                            </Grid.Clip>
+                                                            <!-- 背景：SVG 形状 + 深色渐变填充 -->
+                                                            <Path Data="M0 20C0 17.2386 2.23858 15 5 15H74.9289C76.255 15 77.5268 14.4732 78.4645 13.5355L90.5355 1.46447C91.4732 0.526785 92.745 0 94.0711 0L245 0C247.761 0 250 2.23858 250 5V252.929C250 254.255 249.473 255.527 248.536 256.464L179.464 325.536C178.527 326.473 177.255 327 175.929 327H5C2.23858 327 0 324.761 0 322L0 20Z"
+                                                                  Stretch="Fill">
+                                                                <Path.Fill>
+                                                                    <LinearGradientBrush StartPoint="0.512,0.57" EndPoint="0.894,0.862">
+                                                                        <GradientStop Color="#0B0B0B" Offset="0"/>
+                                                                        <GradientStop Color="#353535" Offset="1"/>
+                                                                    </LinearGradientBrush>
+                                                                </Path.Fill>
+                                                            </Path>
+                                                            <!-- 背景装饰：左侧斜纹三角 -->
+                                                            <svgc:SvgViewbox Source="/Assets/Maskgroup11.svg"
+                                                                             Width="75" Height="75"
+                                                                             HorizontalAlignment="Left"
+                                                                             VerticalAlignment="Top"
+                                                                             IsHitTestVisible="False"
+                                                                             Margin="3,18,0,0"/>
+                                                            <!-- 背景装饰：右侧轨道纹理 -->
+                                                            <svgc:SvgViewbox Source="/Assets/Maskgroup12.svg"
+                                                                             Width="43" Height="242"
+                                                                             HorizontalAlignment="Right"
+                                                                             VerticalAlignment="Top"
+                                                                             IsHitTestVisible="False"
+                                                                             Margin="0,3,3,0"/>
+                                                            <!-- 背景装饰：右上角红色平行四边形 -->
+                                                            <Path Data="M8 0H26L18 8H0L8 0Z"
+                                                                  Fill="#C60E0E"
+                                                                  HorizontalAlignment="Right"
+                                                                  VerticalAlignment="Top"
+                                                                  Margin="0,10,132,0"
+                                                                  IsHitTestVisible="False"/>
+                                                            <Path Data="M9 0H118L109 8H0L9 0Z"
+                                                                  Fill="#C60E0E"
+                                                                  HorizontalAlignment="Right"
+                                                                  VerticalAlignment="Top"
+                                                                  Margin="0,10,13,0"
+                                                                  IsHitTestVisible="False"/>
+                                                            <!-- 可点击头像区域：224×200，距顶部 26px、水平居中（图片 / 悬停遮罩 / 编辑图标） -->
+                                                            <Button x:Name="AvatarButton"
+                                                                    Width="224" Height="200"
+                                                                    HorizontalAlignment="Center"
+                                                                    VerticalAlignment="Top"
+                                                                    Margin="0,26,0,0"
+                                                                    Cursor="Hand"
+                                                                    Click="AvatarButton_Click">
+                                                                <Button.Template>
+                                                                    <ControlTemplate TargetType="Button">
+                                                                        <Grid ClipToBounds="True" Background="Transparent">
+                                                                            <!-- 默认头像占位（Content 为空 = 用户未设置头像时显示） -->
+                                                                            <Image x:Name="DefaultAvatarPlaceholder"
+                                                                                   Source="{StaticResource DefaultAvatarDrawing}"
+                                                                                   Stretch="UniformToFill"
+                                                                                   OpacityMask="{StaticResource DefaultAvatarFadeMask}"
+                                                                                   Visibility="Collapsed"/>
+                                                                            <Image x:Name="AvatarImage"
+                                                                                   Source="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Content}"
+                                                                                   Stretch="UniformToFill"
+                                                                                   OpacityMask="{StaticResource AvatarFadeMask}"/>
+                                                                            <!-- 悬停遮罩（与图片一起渐隐，编辑图标不受影响） -->
+                                                                            <Rectangle x:Name="HoverOverlay"
+                                                                                       Fill="#991B1B1B"
+                                                                                       OpacityMask="{StaticResource AvatarFadeMask}"
+                                                                                       Visibility="Collapsed"/>
+                                                                            <!-- 编辑图标（在区域内居中） -->
+                                                                            <Viewbox x:Name="EditIcon"
+                                                                                     Width="53" Height="53"
+                                                                                     HorizontalAlignment="Center"
+                                                                                     VerticalAlignment="Center"
+                                                                                     Visibility="Collapsed">
+                                                                                <Canvas Width="53" Height="53">
+                                                                                    <Path Stroke="#EEEEEE" StrokeThickness="3"
+                                                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
+                                                                                        <Path.Data>
+                                                                                            <GeometryGroup>
+                                                                                                <PathGeometry Figures="M27.4605 10.1537C27.4605 14.933 23.5859 18.8073 18.8064 18.8073C14.0269 18.8073 10.1523 14.933 10.1523 10.1537C10.1523 5.37438 14.0269 1.5 18.8064 1.5C23.5859 1.5 27.4605 5.37438 27.4605 10.1537Z"/>
+                                                                                                <PathGeometry Figures="M13.0388 47.6525H1.5V41.8834C1.53062 38.9519 2.30378 36.076 3.74726 33.5243C5.19075 30.9726 7.25746 28.8283 9.75435 27.2919C12.2512 25.7554 15.0968 24.8768 18.0254 24.7382C20.9539 24.5995 23.8698 25.2054 26.5007 26.4991"/>
+                                                                                                <PathGeometry Figures="M51.4998 32.2692L33.3839 50.3842L25.1914 51.4996L26.3453 43.3074L44.4227 25.1924L51.4998 32.2692Z"/>
+                                                                                            </GeometryGroup>
+                                                                                        </Path.Data>
+                                                                                    </Path>
+                                                                                </Canvas>
+                                                                            </Viewbox>
+                                                                        </Grid>
+                                                                        <ControlTemplate.Triggers>
+                                                                            <!-- 未设置头像（Content 为 null）时显示默认剪影 -->
+                                                                            <DataTrigger Binding="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=Content}" Value="{x:Null}">
+                                                                                <Setter TargetName="DefaultAvatarPlaceholder" Property="Visibility" Value="Visible"/>
+                                                                            </DataTrigger>
+                                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                                <Setter TargetName="HoverOverlay" Property="Visibility" Value="Visible"/>
+                                                                                <Setter TargetName="EditIcon" Property="Visibility" Value="Visible"/>
+                                                                            </Trigger>
+                                                                        </ControlTemplate.Triggers>
+                                                                    </ControlTemplate>
+                                                                </Button.Template>
+                                                            </Button>
+                                                            <!-- 边框描边：置于图片区域之上，向内 3px 可见；向外部分由 Grid.Clip 裁掉 -->
+                                                            <Path Data="M0 20C0 17.2386 2.23858 15 5 15H74.9289C76.255 15 77.5268 14.4732 78.4645 13.5355L90.5355 1.46447C91.4732 0.526785 92.745 0 94.0711 0L245 0C247.761 0 250 2.23858 250 5V252.929C250 254.255 249.473 255.527 248.536 256.464L179.464 325.536C178.527 326.473 177.255 327 175.929 327H5C2.23858 327 0 324.761 0 322L0 20Z"
+                                                                  Stretch="None"
+                                                                  Fill="Transparent"
+                                                                  Stroke="#33EEEEEE"
+                                                                  StrokeThickness="6"
+                                                                  IsHitTestVisible="False"/>
+                                                            <!-- 头像区域下方的点阵装饰：224×63（原 SVG 的 <pattern>/<mask> 不被 SharpVectors 支持，改为 WPF 原生绘制） -->
+                                                            <Grid Width="224" Height="63"
+                                                                  HorizontalAlignment="Center"
+                                                                  VerticalAlignment="Top"
+                                                                  Margin="0,234,0,0"
+                                                                  IsHitTestVisible="False">
+                                                                <!-- 形状底色：#AEAEAE 20% -->
+                                                                <Path Data="{StaticResource DotsDecorGeometry}"
+                                                                      Fill="#33AEAEAE"/>
+                                                                <!-- 点阵：白色圆点（列距 3.4、行距 3.4、隔行错开 1.7），整体 10% -->
+                                                                <Path Data="{StaticResource DotsDecorGeometry}"
+                                                                      Opacity="0.1">
+                                                                    <Path.Fill>
+                                                                        <DrawingBrush TileMode="Tile"
+                                                                                      Viewport="0,0,3.4,6.8"
+                                                                                      ViewportUnits="Absolute"
+                                                                                      Stretch="None">
+                                                                            <DrawingBrush.Drawing>
+                                                                                <DrawingGroup>
+                                                                                    <GeometryDrawing Brush="#EEEEEE">
+                                                                                        <GeometryDrawing.Geometry>
+                                                                                            <EllipseGeometry Center="1,1" RadiusX="1" RadiusY="1"/>
+                                                                                        </GeometryDrawing.Geometry>
+                                                                                    </GeometryDrawing>
+                                                                                    <GeometryDrawing Brush="#EEEEEE">
+                                                                                        <GeometryDrawing.Geometry>
+                                                                                            <EllipseGeometry Center="-0.7,4.4" RadiusX="1" RadiusY="1"/>
+                                                                                        </GeometryDrawing.Geometry>
+                                                                                    </GeometryDrawing>
+                                                                                    <GeometryDrawing Brush="#EEEEEE">
+                                                                                        <GeometryDrawing.Geometry>
+                                                                                            <EllipseGeometry Center="2.7,4.4" RadiusX="1" RadiusY="1"/>
+                                                                                        </GeometryDrawing.Geometry>
+                                                                                    </GeometryDrawing>
+                                                                                </DrawingGroup>
+                                                                            </DrawingBrush.Drawing>
+                                                                        </DrawingBrush>
+                                                                    </Path.Fill>
+                                                                </Path>
+                                                                <!-- 内侧描边：#EEEEEE 30%，只保留向内一半 -->
+                                                                <Path Data="{StaticResource DotsDecorGeometry}"
+                                                                      Fill="Transparent"
+                                                                      Stroke="#4DEEEEEE"
+                                                                      StrokeThickness="1"
+                                                                      Clip="{StaticResource DotsDecorGeometry}"/>
+                                                            </Grid>
+                                                            <!-- 卡片底部信息（位于卡片内部底端）：用户名 / 用户ID / 加入时间 -->
+                                                            <StackPanel VerticalAlignment="Bottom" Margin="13,0,13,8"
+                                                                        IsHitTestVisible="False">
+                                                                <!-- 用户名称（左侧带红色菱形标记） -->
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Viewbox Width="15" Height="15" VerticalAlignment="Center"
+                                                                             Margin="0,0,5,0">
+                                                                        <Canvas Width="15" Height="15">
+                                                                            <!-- 实心菱形（8×8 方块旋转 -45°，绕自身左上角） -->
+                                                                            <Rectangle Width="8" Height="8" Fill="#C60E0E"
+                                                                                       Canvas.Left="1.76758" Canvas.Top="7.4248">
+                                                                                <Rectangle.RenderTransform>
+                                                                                    <RotateTransform Angle="-45"/>
+                                                                                </Rectangle.RenderTransform>
+                                                                            </Rectangle>
+                                                                            <!-- 外描边菱形（10×10） -->
+                                                                            <Rectangle Width="10" Height="10"
+                                                                                       Stroke="#C60E0E" StrokeThickness="0.5"
+                                                                                       Canvas.Left="0.353516" Canvas.Top="7.4248">
+                                                                                <Rectangle.RenderTransform>
+                                                                                    <RotateTransform Angle="-45"/>
+                                                                                </Rectangle.RenderTransform>
+                                                                            </Rectangle>
+                                                                        </Canvas>
+                                                                    </Viewbox>
+                                                                    <TextBlock x:Name="LeftUsernameText"
+                                                                               Text="Racer"
+                                                                               Foreground="#EEEEEE" FontSize="18" FontWeight="Bold" 
+                                                                               FontFamily="{StaticResource OrbitronFont}"
+                                                                               VerticalAlignment="Center"
+                                                                               TextTrimming="CharacterEllipsis"/>
+                                                                </StackPanel>
+                                                                <!-- 用户ID 标签 -->
+                                                                <TextBlock Text="{lex:Loc Settings.UserId}"
+                                                                           Foreground="#EEEEEE" FontSize="12" 
+                                                                           FontFamily="{StaticResource OrbitronFont}"
+                                                                           Margin="4,12,0,0"/>
+                                                                <!-- 用户ID 值 -->
+                                                                <TextBlock x:Name="LeftUserIdText" Text="123"
+                                                                           Foreground="#EEEEEE" FontSize="16" FontWeight="Bold"
+                                                                           FontFamily="{StaticResource OrbitronFont}"
+                                                                           Margin="4,6,0,0"/>
+                                                                <!-- 加入时间：标签与值同一行 -->
+                                                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                                                    <TextBlock Text="{lex:Loc Settings.JoinedAt}"
+                                                                               Foreground="#EEEEEE" FontSize="12"
+                                                                               VerticalAlignment="Center"/>
+                                                                    <TextBlock x:Name="LeftJoinedAtText"
+                                                                               Foreground="#EEEEEE" FontSize="14"
+                                                                               FontFamily="{StaticResource OrbitronFont}"
+                                                                               VerticalAlignment="Center"
+                                                                               Margin="5,0,0,0"/>
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                        </Grid>
+                
+                                        <!-- 个人资料标签（参考左侧导航栏选中态样式：高亮竖条 + 渐变底色 + 图标 + 文本） -->
+                                        <Grid Height="44" Margin="0,20,0,0">
                                             <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="5"/>
                                                 <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <PasswordBox x:Name="CurrentPasswordBox"
-                                                         Background="Transparent" BorderThickness="0"
-                                                         Foreground="#99EEEEEE" CaretBrush="#EEEEEE" FontSize="16"
-                                                         VerticalAlignment="Center" Margin="15,0,0,0"
-                                                         PreviewMouseLeftButtonDown="Input_PreviewMouseLeftButtonDown"/>
-                                            <TextBlock x:Name="CurrentPasswordPlaceholder" Grid.Column="0"
-                                                       Text="{lex:Loc Settings.CurrentPasswordPlaceholder}"
-                                                       Foreground="#99EEEEEE" FontSize="16"
-                                                       VerticalAlignment="Center" Margin="15,0,0,0" IsHitTestVisible="False"/>
-                                            <Button x:Name="CurrentPasswordEyeBtn" Grid.Column="1"
-                                                    Width="20" Height="17" VerticalAlignment="Center" Margin="10,0,8,0"
-                                                    Cursor="Hand" Click="TogglePasswordVisibility_Click"
-                                                    Tag="CurrentPassword">
+                                            <!-- 左侧高亮竖条 -->
+                                            <Border Grid.Column="0" Background="#C60E0E"/>
+                                            <!-- 渐变底色 + 图标 / 文本 -->
+                                            <Border Grid.Column="1" Padding="10,0,10,0">
+                                                <Border.Background>
+                                                    <LinearGradientBrush StartPoint="1,0" EndPoint="0,0">
+                                                        <GradientStop Color="#99120000" Offset="0"/>
+                                                        <GradientStop Color="#CC320000" Offset="0.4"/>
+                                                        <GradientStop Color="#FF530000" Offset="1"/>
+                                                    </LinearGradientBrush>
+                                                </Border.Background>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="25"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <!-- 人形图标 -->
+                                                    <Viewbox Width="23" Height="24"
+                                                             HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <Canvas Width="23" Height="24">
+                                                            <Path Stroke="#EEEEEE" StrokeThickness="1.5"
+                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                                  Data="M16.7077 6.24978C16.7077 9.28723 14.2453 11.7496 11.2079 11.7496C8.17038 11.7496 5.70801 9.28723 5.70801 6.24978C5.70801 3.21234 8.17038 0.75 11.2079 0.75C14.2453 0.75 16.7077 3.21234 16.7077 6.24978Z"/>
+                                                            <Path Stroke="#EEEEEE" StrokeThickness="1.5"
+                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                                  Data="M21.6664 22.75C20.9559 20.5346 19.5603 18.6021 17.6807 17.231C15.8011 15.8599 13.5347 15.1211 11.2082 15.1211C8.88165 15.1211 6.61522 15.8599 4.73565 17.231C2.85607 18.6021 1.46045 20.5346 0.75 22.75H21.6664Z"/>
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                    <!-- 文本 -->
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{lex:Loc Settings.PersonalProfile}"
+                                                               Foreground="#EEEEEE" FontSize="18" FontWeight="Bold"
+                                                               VerticalAlignment="Center" Margin="24,0,0,0"/>
+                                                </Grid>
+                                            </Border>
+                                        </Grid>
+                
+                                        <!-- 已登录：退出登录 -->
+                                        <StackPanel x:Name="LoggedInAccountPanel" Margin="0,20,0,0">
+                                            <Button Height="22"
+                                                    HorizontalAlignment="Left"
+                                                    Margin="20,0,0,0"
+                                                    Cursor="Hand"
+                                                    Opacity="0.8"
+                                                    Click="ConfirmLogout_Click">
                                                 <Button.Template>
                                                     <ControlTemplate TargetType="Button">
-                                                        <Grid Width="20" Height="17" Background="Transparent">
-                                                            <Path x:Name="EyeClosed" Stretch="Uniform"
-                                                                  Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                                <Path.Data>
-                                                                    <GeometryGroup>
-                                                                        <PathGeometry Figures="M16.8108 6.06787C17.329 6.53151 17.7654 6.98151 18.0927 7.33605C18.3188 7.58662 18.444 7.91216 18.444 8.24969C18.444 8.58722 18.3188 8.91276 18.0927 9.16333C16.6608 10.7042 13.4018 13.7042 9.59721 13.7042H9.05176"/>
-                                                                        <PathGeometry Figures="M5.3286 12.5181C3.74901 11.6335 2.32175 10.5009 1.10133 9.16359C0.87518 8.91302 0.75 8.58749 0.75 8.24996C0.75 7.91243 0.87518 7.58689 1.10133 7.33632C2.53314 5.79541 5.79224 2.79541 9.59678 2.79541C11.0965 2.82675 12.5642 3.23472 13.865 3.98177"/>
-                                                                        <PathGeometry Figures="M17.0967 0.75L2.09668 15.75"/>
-                                                                        <PathGeometry Figures="M7.67369 10.1729C7.16152 9.66383 6.87219 8.97237 6.86914 8.25022C6.86914 7.5269 7.15648 6.83321 7.66794 6.32175C8.1794 5.81029 8.8731 5.52295 9.59641 5.52295C10.3186 5.52599 11.01 5.81533 11.5191 6.32749"/>
-                                                                        <PathGeometry Figures="M11.9691 9.61377C11.7263 10.0287 11.3782 10.3721 10.96 10.6092"/>
-                                                                    </GeometryGroup>
-                                                                </Path.Data>
-                                                            </Path>
-                                                            <Path x:Name="EyeOpen" Stretch="Uniform"
-                                                                  Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                                                  Visibility="Collapsed">
-                                                                <Path.Data>
-                                                                    <GeometryGroup>
-                                                                        <PathGeometry Figures="M17.4124 5.11291C17.6297 5.35366 17.75 5.66644 17.75 5.99074C17.75 6.31504 17.6297 6.62781 17.4124 6.86856C16.0368 8.34907 12.9054 11.2315 9.25 11.2315C5.59459 11.2315 2.46325 8.34907 1.08755 6.86856C0.870273 6.62781 0.75 6.31504 0.75 5.99074C0.75 5.66644 0.870273 5.35366 1.08755 5.11291C2.46325 3.6324 5.59459 0.75 9.25 0.75C12.9054 0.75 16.0368 3.6324 17.4124 5.11291Z"/>
-                                                                        <PathGeometry Figures="M9.25025 8.61134C10.6974 8.61134 11.8706 7.43816 11.8706 5.99097C11.8706 4.54378 10.6974 3.37061 9.25025 3.37061C7.80306 3.37061 6.62988 4.54378 6.62988 5.99097C6.62988 7.43816 7.80306 8.61134 9.25025 8.61134Z"/>
-                                                                    </GeometryGroup>
-                                                                </Path.Data>
-                                                            </Path>
+                                                        <Grid Height="22" Background="Transparent">
+                                                            <StackPanel Orientation="Horizontal"
+                                                                        HorizontalAlignment="Center"
+                                                                        VerticalAlignment="Center">
+                                                                <Viewbox Width="22" Height="22" Margin="0,0,23,0">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Path Stroke="#EEEEEE" StrokeThickness="1.5"
+                                                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
+                                                                            <Path.Data>
+                                                                                <GeometryGroup>
+                                                                                    <PathGeometry Figures="M15.9797 17.6731V21.0577C15.9797 21.5065 15.8014 21.937 15.484 22.2543C15.1667 22.5717 14.7363 22.75 14.2875 22.75H2.44218C1.99339 22.75 1.56298 22.5717 1.24563 22.2543C0.928283 21.937 0.75 21.5065 0.75 21.0577V2.44231C0.75 1.99348 0.928283 1.56303 1.24563 1.24567C1.56298 0.928296 1.99339 0.75 2.44218 0.75H14.2875C14.7363 0.75 15.1667 0.928296 15.484 1.24567C15.8014 1.56303 15.9797 1.99348 15.9797 2.44231V5.82692"/>
+                                                                                    <PathGeometry Figures="M10.9048 11.75H22.7501"/>
+                                                                                    <PathGeometry Figures="M19.3647 8.36377L22.7491 11.7484L19.3647 15.133"/>
+                                                                                </GeometryGroup>
+                                                                            </Path.Data>
+                                                                        </Path>
+                                                                    </Canvas>
+                                                                </Viewbox>
+                                                                <TextBlock Text="{lex:Loc Settings.Logout}"
+                                                                           Foreground="#EEEEEE" FontSize="18" FontWeight="Bold"/>
+                                                            </StackPanel>
                                                         </Grid>
                                                     </ControlTemplate>
                                                 </Button.Template>
                                             </Button>
-                                            <Button Grid.Column="2"
-                                                    Width="17" Height="17" VerticalAlignment="Center" Margin="0,0,15,0"
-                                                    Cursor="Hand" Click="ClearPasswordInput_Click" Tag="CurrentPassword">
-                                                <Button.Template>
-                                                    <ControlTemplate TargetType="Button">
-                                                        <Canvas Width="17" Height="17" Background="Transparent">
-                                                            <Path Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                                <Path.Data>
-                                                                    <GeometryGroup>
-                                                                        <PathGeometry Figures="M10.6946 5.80371L5.80225 10.696"/>
-                                                                        <PathGeometry Figures="M5.80225 5.80371L10.6946 10.696"/>
-                                                                        <PathGeometry Figures="M8.25 15.75C12.3921 15.75 15.75 12.3921 15.75 8.25C15.75 4.10786 12.3921 0.75 8.25 0.75C4.10786 0.75 0.75 4.10786 0.75 8.25C0.75 12.3921 4.10786 15.75 8.25 15.75Z"/>
-                                                                    </GeometryGroup>
-                                                                </Path.Data>
-                                                            </Path>
-                                                        </Canvas>
-                                                    </ControlTemplate>
-                                                </Button.Template>
-                                            </Button>
-                                        </Grid>
-                                        <!-- 错误提示浮层（只覆盖输入文字区，右侧眼睛/清除按钮保留） -->
-                                        <StackPanel x:Name="CurrentPasswordErrorOverlay" Orientation="Horizontal"
-                                                    HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                    Margin="15,0,0,0"
-                                                    IsHitTestVisible="False" Visibility="Collapsed">
-                                            <Viewbox Width="17" Height="17" Margin="0,0,10,0">
-                                                <Canvas Width="17" Height="17">
-                                                    <Path Stroke="#C60E0E" StrokeThickness="1.5"
-                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                                          Data="M8.25 15.75C12.3921 15.75 15.75 12.3921 15.75 8.25C15.75 4.10786 12.3921 0.75 8.25 0.75C4.10786 0.75 0.75 4.10786 0.75 8.25C0.75 12.3921 4.10786 15.75 8.25 15.75Z"/>
-                                                    <Path Stroke="#C60E0E" StrokeThickness="1.5"
-                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                                          Data="M8.28809 4.25V8.28846"/>
-                                                    <Path Fill="#C60E0E"
-                                                          Data="M8.28718 11.9425C8.73326 11.9425 9.09488 11.5809 9.09488 11.1348C9.09488 10.6888 8.73326 10.3271 8.28718 10.3271C7.84111 10.3271 7.47949 10.6888 7.47949 11.1348C7.47949 11.5809 7.84111 11.9425 8.28718 11.9425Z"/>
-                                                </Canvas>
-                                            </Viewbox>
-                                            <TextBlock x:Name="CurrentPasswordErrorText" Foreground="#C60E0E" FontSize="16" VerticalAlignment="Center"/>
                                         </StackPanel>
-                                    </Grid>
-
-                                    <!-- Row 5: 新密码 -->
-                                    <TextBlock Grid.Row="5" Grid.Column="0"
-                                               Text="{lex:Loc Settings.NewPassword}"
-                                               Foreground="#EEEEEE" FontSize="16"
-                                               VerticalAlignment="Center" HorizontalAlignment="Left"
-                                               Margin="0,0,10,10"/>
-                                    <Grid Grid.Row="5" Grid.Column="1" MaxWidth="511" Height="38" HorizontalAlignment="Right"
-                                          Margin="0,0,0,10" SizeChanged="InputBorder_SizeChanged">
-                                        <Path x:Name="NewPasswordInputPath" Stretch="Fill" Fill="#33EEEEEE"/>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <PasswordBox x:Name="NewPasswordBox"
-                                                         Background="Transparent" BorderThickness="0"
-                                                         Foreground="#99EEEEEE" CaretBrush="#EEEEEE" FontSize="16"
-                                                         VerticalAlignment="Center" Margin="15,0,0,0"
-                                                         PreviewMouseLeftButtonDown="Input_PreviewMouseLeftButtonDown"/>
-                                            <TextBlock x:Name="NewPasswordPlaceholder" Grid.Column="0"
-                                                       Text="{lex:Loc Settings.NewPasswordPlaceholder}"
-                                                       Foreground="#99EEEEEE" FontSize="16"
-                                                       VerticalAlignment="Center" Margin="15,0,0,0" IsHitTestVisible="False"/>
-                                            <Button x:Name="NewPasswordEyeBtn" Grid.Column="1"
-                                                    Width="20" Height="17" VerticalAlignment="Center" Margin="10,0,8,0"
-                                                    Cursor="Hand" Click="TogglePasswordVisibility_Click"
-                                                    Tag="NewPassword">
-                                                <Button.Template>
-                                                    <ControlTemplate TargetType="Button">
-                                                        <Grid Width="20" Height="17" Background="Transparent">
-                                                            <Path x:Name="EyeClosed" Stretch="Uniform"
-                                                                  Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                                <Path.Data>
-                                                                    <GeometryGroup>
-                                                                        <PathGeometry Figures="M16.8108 6.06787C17.329 6.53151 17.7654 6.98151 18.0927 7.33605C18.3188 7.58662 18.444 7.91216 18.444 8.24969C18.444 8.58722 18.3188 8.91276 18.0927 9.16333C16.6608 10.7042 13.4018 13.7042 9.59721 13.7042H9.05176"/>
-                                                                        <PathGeometry Figures="M5.3286 12.5181C3.74901 11.6335 2.32175 10.5009 1.10133 9.16359C0.87518 8.91302 0.75 8.58749 0.75 8.24996C0.75 7.91243 0.87518 7.58689 1.10133 7.33632C2.53314 5.79541 5.79224 2.79541 9.59678 2.79541C11.0965 2.82675 12.5642 3.23472 13.865 3.98177"/>
-                                                                        <PathGeometry Figures="M17.0967 0.75L2.09668 15.75"/>
-                                                                        <PathGeometry Figures="M7.67369 10.1729C7.16152 9.66383 6.87219 8.97237 6.86914 8.25022C6.86914 7.5269 7.15648 6.83321 7.66794 6.32175C8.1794 5.81029 8.8731 5.52295 9.59641 5.52295C10.3186 5.52599 11.01 5.81533 11.5191 6.32749"/>
-                                                                        <PathGeometry Figures="M11.9691 9.61377C11.7263 10.0287 11.3782 10.3721 10.96 10.6092"/>
-                                                                    </GeometryGroup>
-                                                                </Path.Data>
-                                                            </Path>
-                                                            <Path x:Name="EyeOpen" Stretch="Uniform"
-                                                                  Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                                                  Visibility="Collapsed">
-                                                                <Path.Data>
-                                                                    <GeometryGroup>
-                                                                        <PathGeometry Figures="M17.4124 5.11291C17.6297 5.35366 17.75 5.66644 17.75 5.99074C17.75 6.31504 17.6297 6.62781 17.4124 6.86856C16.0368 8.34907 12.9054 11.2315 9.25 11.2315C5.59459 11.2315 2.46325 8.34907 1.08755 6.86856C0.870273 6.62781 0.75 6.31504 0.75 5.99074C0.75 5.66644 0.870273 5.35366 1.08755 5.11291C2.46325 3.6324 5.59459 0.75 9.25 0.75C12.9054 0.75 16.0368 3.6324 17.4124 5.11291Z"/>
-                                                                        <PathGeometry Figures="M9.25025 8.61134C10.6974 8.61134 11.8706 7.43816 11.8706 5.99097C11.8706 4.54378 10.6974 3.37061 9.25025 3.37061C7.80306 3.37061 6.62988 4.54378 6.62988 5.99097C6.62988 7.43816 7.80306 8.61134 9.25025 8.61134Z"/>
-                                                                    </GeometryGroup>
-                                                                </Path.Data>
-                                                            </Path>
-                                                        </Grid>
-                                                    </ControlTemplate>
-                                                </Button.Template>
-                                            </Button>
-                                            <Button Grid.Column="2"
-                                                    Width="17" Height="17" VerticalAlignment="Center" Margin="0,0,15,0"
-                                                    Cursor="Hand" Click="ClearPasswordInput_Click" Tag="NewPassword">
-                                                <Button.Template>
-                                                    <ControlTemplate TargetType="Button">
-                                                        <Canvas Width="17" Height="17" Background="Transparent">
-                                                            <Path Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                                <Path.Data>
-                                                                    <GeometryGroup>
-                                                                        <PathGeometry Figures="M10.6946 5.80371L5.80225 10.696"/>
-                                                                        <PathGeometry Figures="M5.80225 5.80371L10.6946 10.696"/>
-                                                                        <PathGeometry Figures="M8.25 15.75C12.3921 15.75 15.75 12.3921 15.75 8.25C15.75 4.10786 12.3921 0.75 8.25 0.75C4.10786 0.75 0.75 4.10786 0.75 8.25C0.75 12.3921 4.10786 15.75 8.25 15.75Z"/>
-                                                                    </GeometryGroup>
-                                                                </Path.Data>
-                                                            </Path>
-                                                        </Canvas>
-                                                    </ControlTemplate>
-                                                </Button.Template>
-                                            </Button>
-                                        </Grid>
-                                        <!-- 错误提示浮层 -->
-                                        <StackPanel x:Name="NewPasswordErrorOverlay" Orientation="Horizontal"
-                                                    HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                    Margin="15,0,0,0"
-                                                    IsHitTestVisible="False" Visibility="Collapsed">
-                                            <Viewbox Width="17" Height="17" Margin="0,0,10,0">
-                                                <Canvas Width="17" Height="17">
-                                                    <Path Stroke="#C60E0E" StrokeThickness="1.5"
-                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                                          Data="M8.25 15.75C12.3921 15.75 15.75 12.3921 15.75 8.25C15.75 4.10786 12.3921 0.75 8.25 0.75C4.10786 0.75 0.75 4.10786 0.75 8.25C0.75 12.3921 4.10786 15.75 8.25 15.75Z"/>
-                                                    <Path Stroke="#C60E0E" StrokeThickness="1.5"
-                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                                          Data="M8.28809 4.25V8.28846"/>
-                                                    <Path Fill="#C60E0E"
-                                                          Data="M8.28718 11.9425C8.73326 11.9425 9.09488 11.5809 9.09488 11.1348C9.09488 10.6888 8.73326 10.3271 8.28718 10.3271C7.84111 10.3271 7.47949 10.6888 7.47949 11.1348C7.47949 11.5809 7.84111 11.9425 8.28718 11.9425Z"/>
-                                                </Canvas>
-                                            </Viewbox>
-                                            <TextBlock x:Name="NewPasswordErrorText" Foreground="#C60E0E" FontSize="16" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Grid>
-
-                                    <!-- Row 6: 确认新密码 -->
-                                    <TextBlock Grid.Row="6" Grid.Column="0"
-                                               Text="{lex:Loc Settings.ConfirmNewPassword}"
-                                               Foreground="#EEEEEE" FontSize="16"
-                                               VerticalAlignment="Center" HorizontalAlignment="Left"
-                                               Margin="0,0,10,10"/>
-                                    <Grid Grid.Row="6" Grid.Column="1" MaxWidth="511" Height="38" HorizontalAlignment="Right"
-                                          Margin="0,0,0,10" SizeChanged="InputBorder_SizeChanged">
-                                        <Path x:Name="ConfirmPasswordInputPath" Stretch="Fill" Fill="#33EEEEEE"/>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <PasswordBox x:Name="ConfirmNewPasswordBox"
-                                                         Background="Transparent" BorderThickness="0"
-                                                         Foreground="#99EEEEEE" CaretBrush="#EEEEEE" FontSize="16"
-                                                         VerticalAlignment="Center" Margin="15,0,0,0"
-                                                         PreviewMouseLeftButtonDown="Input_PreviewMouseLeftButtonDown"/>
-                                            <TextBlock x:Name="ConfirmNewPasswordPlaceholder" Grid.Column="0"
-                                                       Text="{lex:Loc Settings.ConfirmNewPasswordPlaceholder}"
-                                                       Foreground="#99EEEEEE" FontSize="16"
-                                                       VerticalAlignment="Center" Margin="15,0,0,0" IsHitTestVisible="False"/>
-                                            <Button x:Name="ConfirmNewPasswordEyeBtn" Grid.Column="1"
-                                                    Width="20" Height="17" VerticalAlignment="Center" Margin="10,0,8,0"
-                                                    Cursor="Hand" Click="TogglePasswordVisibility_Click"
-                                                    Tag="ConfirmNewPassword">
-                                                <Button.Template>
-                                                    <ControlTemplate TargetType="Button">
-                                                        <Grid Width="20" Height="17" Background="Transparent">
-                                                            <Path x:Name="EyeClosed" Stretch="Uniform"
-                                                                  Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                                <Path.Data>
-                                                                    <GeometryGroup>
-                                                                        <PathGeometry Figures="M16.8108 6.06787C17.329 6.53151 17.7654 6.98151 18.0927 7.33605C18.3188 7.58662 18.444 7.91216 18.444 8.24969C18.444 8.58722 18.3188 8.91276 18.0927 9.16333C16.6608 10.7042 13.4018 13.7042 9.59721 13.7042H9.05176"/>
-                                                                        <PathGeometry Figures="M5.3286 12.5181C3.74901 11.6335 2.32175 10.5009 1.10133 9.16359C0.87518 8.91302 0.75 8.58749 0.75 8.24996C0.75 7.91243 0.87518 7.58689 1.10133 7.33632C2.53314 5.79541 5.79224 2.79541 9.59678 2.79541C11.0965 2.82675 12.5642 3.23472 13.865 3.98177"/>
-                                                                        <PathGeometry Figures="M17.0967 0.75L2.09668 15.75"/>
-                                                                        <PathGeometry Figures="M7.67369 10.1729C7.16152 9.66383 6.87219 8.97237 6.86914 8.25022C6.86914 7.5269 7.15648 6.83321 7.66794 6.32175C8.1794 5.81029 8.8731 5.52295 9.59641 5.52295C10.3186 5.52599 11.01 5.81533 11.5191 6.32749"/>
-                                                                        <PathGeometry Figures="M11.9691 9.61377C11.7263 10.0287 11.3782 10.3721 10.96 10.6092"/>
-                                                                    </GeometryGroup>
-                                                                </Path.Data>
-                                                            </Path>
-                                                            <Path x:Name="EyeOpen" Stretch="Uniform"
-                                                                  Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                                                  Visibility="Collapsed">
-                                                                <Path.Data>
-                                                                    <GeometryGroup>
-                                                                        <PathGeometry Figures="M17.4124 5.11291C17.6297 5.35366 17.75 5.66644 17.75 5.99074C17.75 6.31504 17.6297 6.62781 17.4124 6.86856C16.0368 8.34907 12.9054 11.2315 9.25 11.2315C5.59459 11.2315 2.46325 8.34907 1.08755 6.86856C0.870273 6.62781 0.75 6.31504 0.75 5.99074C0.75 5.66644 0.870273 5.35366 1.08755 5.11291C2.46325 3.6324 5.59459 0.75 9.25 0.75C12.9054 0.75 16.0368 3.6324 17.4124 5.11291Z"/>
-                                                                        <PathGeometry Figures="M9.25025 8.61134C10.6974 8.61134 11.8706 7.43816 11.8706 5.99097C11.8706 4.54378 10.6974 3.37061 9.25025 3.37061C7.80306 3.37061 6.62988 4.54378 6.62988 5.99097C6.62988 7.43816 7.80306 8.61134 9.25025 8.61134Z"/>
-                                                                    </GeometryGroup>
-                                                                </Path.Data>
-                                                            </Path>
-                                                        </Grid>
-                                                    </ControlTemplate>
-                                                </Button.Template>
-                                            </Button>
-                                            <Button Grid.Column="2"
-                                                    Width="17" Height="17" VerticalAlignment="Center" Margin="0,0,15,0"
-                                                    Cursor="Hand" Click="ClearPasswordInput_Click" Tag="ConfirmNewPassword">
-                                                <Button.Template>
-                                                    <ControlTemplate TargetType="Button">
-                                                        <Canvas Width="17" Height="17" Background="Transparent">
-                                                            <Path Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                                <Path.Data>
-                                                                    <GeometryGroup>
-                                                                        <PathGeometry Figures="M10.6946 5.80371L5.80225 10.696"/>
-                                                                        <PathGeometry Figures="M5.80225 5.80371L10.6946 10.696"/>
-                                                                        <PathGeometry Figures="M8.25 15.75C12.3921 15.75 15.75 12.3921 15.75 8.25C15.75 4.10786 12.3921 0.75 8.25 0.75C4.10786 0.75 0.75 4.10786 0.75 8.25C0.75 12.3921 4.10786 15.75 8.25 15.75Z"/>
-                                                                    </GeometryGroup>
-                                                                </Path.Data>
-                                                            </Path>
-                                                        </Canvas>
-                                                    </ControlTemplate>
-                                                </Button.Template>
-                                            </Button>
-                                        </Grid>
-                                        <!-- 错误提示浮层 -->
-                                        <StackPanel x:Name="ConfirmPasswordErrorOverlay" Orientation="Horizontal"
-                                                    HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                    Margin="15,0,0,0"
-                                                    IsHitTestVisible="False" Visibility="Collapsed">
-                                            <Viewbox Width="17" Height="17" Margin="0,0,10,0">
-                                                <Canvas Width="17" Height="17">
-                                                    <Path Stroke="#C60E0E" StrokeThickness="1.5"
-                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                                          Data="M8.25 15.75C12.3921 15.75 15.75 12.3921 15.75 8.25C15.75 4.10786 12.3921 0.75 8.25 0.75C4.10786 0.75 0.75 4.10786 0.75 8.25C0.75 12.3921 4.10786 15.75 8.25 15.75Z"/>
-                                                    <Path Stroke="#C60E0E" StrokeThickness="1.5"
-                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                                          Data="M8.28809 4.25V8.28846"/>
-                                                    <Path Fill="#C60E0E"
-                                                          Data="M8.28718 11.9425C8.73326 11.9425 9.09488 11.5809 9.09488 11.1348C9.09488 10.6888 8.73326 10.3271 8.28718 10.3271C7.84111 10.3271 7.47949 10.6888 7.47949 11.1348C7.47949 11.5809 7.84111 11.9425 8.28718 11.9425Z"/>
-                                                </Canvas>
-                                            </Viewbox>
-                                            <TextBlock x:Name="ConfirmPasswordErrorText" Foreground="#C60E0E" FontSize="16" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Grid>
-
-                                    <!-- Row 7: 修改密码 确认/取消 -->
-                                    <StackPanel Grid.Row="7" Grid.ColumnSpan="2" Orientation="Horizontal"
-                                                HorizontalAlignment="Center" Margin="0,0,0,20">
-                                        <Button x:Name="ConfirmPasswordBtn" Height="27" Cursor="Hand" Margin="0,0,100,0"
-                                                Click="ConfirmChangePassword_Click">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Grid Height="27" MinWidth="122"
-                                                          SizeChanged="ConfirmButtonBg_SizeChanged">
-                                                        <Path Stretch="Fill" Fill="{StaticResource TabSelectedGradient}"/>
-                                                        <TextBlock Text="{lex:Loc Settings.ConfirmChange}"
-                                                                   Foreground="#FFFFFF" FontSize="16" FontWeight="Bold"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                   Margin="8,0"/>
-                                                    </Grid>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                        </Button>
-                                        <Button x:Name="CancelPasswordBtn" Height="27" Cursor="Hand"
-                                                Click="CancelChange_Click" Tag="ChangePassword">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Grid Height="27" MinWidth="122"
-                                                          SizeChanged="ConfirmButtonBg_SizeChanged">
-                                                        <Path Stretch="Fill" Fill="#CC3B3B3B"/>
-                                                        <TextBlock Text="{lex:Loc Settings.CancelChange}"
-                                                                   Foreground="#EEEEEE" FontSize="16" FontWeight="Bold"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                   Margin="8,0"/>
-                                                    </Grid>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                        </Button>
                                     </StackPanel>
+                
+                                    <!-- 右侧：个人资料展示卡片（两行：个人资料 / 安全设置，仅已登录显示） -->
+                                    <!-- 卡片形状参考 SVG：左上 / 右下斜切；深色渐变填充(整体 20%) + 半透明白描边 -->
+                                    <Grid x:Name="LoggedInRightPanel" Grid.Column="1" Margin="20,0,0,0"
+                                          VerticalAlignment="Top" Visibility="Visible"
+                                          ClipToBounds="True">
+                                        <!-- 卡片背景：深色水平渐变 -->
+                                        <Path Data="M20 0H1032V746L1012 766H0V20L20 0Z"
+                                              Stretch="Fill" Opacity="0.2" Height="755">
+                                            <Path.Fill>
+                                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                                    <GradientStop Color="#607079" Offset="0"/>
+                                                    <GradientStop Color="#3F4A50" Offset="1"/>
+                                                </LinearGradientBrush>
+                                            </Path.Fill>
+                                        </Path>
+                                        <!-- 卡片描边：#EEEEEE 20% -->
+                                        <Path Data="M20 0H1032V746L1012 766H0V20L20 0Z"
+                                              Stretch="Fill"
+                                              Height="755"
+                                              Fill="Transparent"
+                                              Stroke="#33EEEEEE"
+                                              StrokeThickness="2"/>
+                                        <StackPanel >
+                                            <!-- 第一行：个人资料 -->
+                                            <StackPanel Margin="21">
+                                                <StackPanel Style="{StaticResource SectionTitleContainerStyle}" Margin="0,0,0,22">
+                                                    <Grid Width="8" Height="26" Effect="{StaticResource TitleIconShadow}">
+                                                        <Path Data="M0 2L2 0H4L0 4V2Z M8 0H6L0 6V26H5L8 23V0Z" Fill="{StaticResource TabSelectedGradient}"/>
+                                                    </Grid>
+                                                    <TextBlock Text="{lex:Loc Settings.PersonalProfile}" Style="{StaticResource SectionTitleStyle}"/>
+                                                </StackPanel>
+                
+                                                <!-- 用户名 / 用户ID / 邮箱：五行三列网格（数据行 0/2/4，分隔线 1/3） -->
+                                                <Grid x:Name="LoggedInProfilePanel" Margin="0,0,0,16">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="52"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="52"/>
+                                                        <RowDefinition Height="Auto"/>
+                                                        <RowDefinition Height="52"/>
+                                                    </Grid.RowDefinitions>
 
-                                    <!-- Row 8: 修改邮箱 标题 (span 2) -->
-                                    <!--<StackPanel Grid.Row="8" Grid.ColumnSpan="2"
-                                                Orientation="Horizontal" Margin="0,0,0,10">
-                                        <Viewbox Width="15" Height="15" VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <Canvas Width="15" Height="15">
-                                                <Path Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                    <Path.Data>
-                                                        <GeometryGroup>
-                                                            <PathGeometry Figures="M0.75 13.75H11.7445"/>
-                                                            <PathGeometry Figures="M6.74751 10.2516L3.74902 10.7913L4.24877 7.75267L10.9754 1.04567C11.0683 0.95198 11.1788 0.877619 11.3006 0.826873C11.4224 0.776127 11.5531 0.75 11.685 0.75C11.817 0.75 11.9476 0.776127 12.0694 0.826873C12.1912 0.877619 12.3017 0.95198 12.3947 1.04567L13.4541 2.10519C13.5478 2.19811 13.6222 2.30867 13.6729 2.43047C13.7237 2.55228 13.7498 2.68292 13.7498 2.81488C13.7498 2.94683 13.7237 3.07748 13.6729 3.19928C13.6222 3.32109 13.5478 3.43164 13.4541 3.52456L6.74751 10.2516Z"/>
-                                                        </GeometryGroup>
-                                                    </Path.Data>
-                                                </Path>
-                                            </Canvas>
-                                        </Viewbox>
-                                        <TextBlock Text="{lex:Loc Settings.ChangeEmail}"
-                                                   Foreground="#EEEEEE" FontSize="16" FontWeight="Bold"
-                                                   VerticalAlignment="Center"/>
-                                    </StackPanel>-->
-
-                                    <!-- Row 9: 新邮箱 -->
-                                    <!--<TextBlock Grid.Row="9" Grid.Column="0"
-                                               Text="{lex:Loc Settings.NewEmail}"
-                                               Foreground="#EEEEEE" FontSize="16"
-                                               VerticalAlignment="Center" HorizontalAlignment="Left"
-                                               Margin="0,0,10,10"/>
-                                    <Grid Grid.Row="9" Grid.Column="1" MaxWidth="511" Height="38" HorizontalAlignment="Right"
-                                          Margin="0,0,0,10" SizeChanged="InputBorder_SizeChanged">
-                                        <Path Stretch="Fill" Fill="#33EEEEEE"/>
-                                        <TextBox x:Name="NewEmailTextBox"
-                                                 Text="{lex:Loc Settings.NewEmailPlaceholder}"
-                                                 Foreground="#99EEEEEE" FontSize="16"
-                                                 CaretBrush="#EEEEEE" Background="Transparent" BorderThickness="0"
-                                                 VerticalAlignment="Center" Margin="15,0,40,0"/>
-                                        <Button Width="17" Height="17"
-                                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,15,0"
-                                                Cursor="Hand" Click="ClearInputButton_Click" Tag="NewEmailTextBox">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Canvas Width="17" Height="17" Background="Transparent">
-                                                        <Path Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                            <Path.Data>
-                                                                <GeometryGroup>
-                                                                    <PathGeometry Figures="M10.6946 5.80371L5.80225 10.696"/>
-                                                                    <PathGeometry Figures="M5.80225 5.80371L10.6946 10.696"/>
-                                                                    <PathGeometry Figures="M8.25 15.75C12.3921 15.75 15.75 12.3921 15.75 8.25C15.75 4.10786 12.3921 0.75 8.25 0.75C4.10786 0.75 0.75 4.10786 0.75 8.25C0.75 12.3921 4.10786 15.75 8.25 15.75Z"/>
-                                                                </GeometryGroup>
-                                                            </Path.Data>
-                                                        </Path>
-                                                    </Canvas>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                        </Button>
-                                    </Grid>-->
-
-                                    <!-- Row 10: 验证码（输入框+获取按钮一起在Column 1） -->
-                                    <!--<TextBlock Grid.Row="10" Grid.Column="0"
-                                               Text="{lex:Loc Settings.VerificationCode}"
-                                               Foreground="#EEEEEE" FontSize="16"
-                                               VerticalAlignment="Center" HorizontalAlignment="Left"
-                                               Margin="0,0,10,10"/>
-                                    <Grid Grid.Row="10" Grid.Column="1" Margin="0,0,0,10">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Grid Grid.Column="0" MaxWidth="390" Height="38" HorizontalAlignment="Right"
-                                              SizeChanged="InputBorder_SizeChanged">
-                                            <Path Stretch="Fill" Fill="#33EEEEEE"/>
-                                            <TextBox x:Name="VerificationCodeTextBox"
-                                                     Text="{lex:Loc Settings.VerificationCodePlaceholder}"
-                                                     Foreground="#99EEEEEE" FontSize="16"
-                                                     CaretBrush="#EEEEEE" Background="Transparent" BorderThickness="0"
-                                                     VerticalAlignment="Center" Margin="15,0,40,0"/>
-                                            <Button Width="17" Height="17"
-                                                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,15,0"
-                                                    Cursor="Hand" Click="ClearInputButton_Click" Tag="VerificationCodeTextBox">
-                                                <Button.Template>
-                                                    <ControlTemplate TargetType="Button">
-                                                        <Canvas Width="17" Height="17" Background="Transparent">
-                                                            <Path Stroke="#EEEEEE" StrokeThickness="1.5"
+                                                    <!-- 行0：用户名 图标 -->
+                                                    <Viewbox Grid.Row="0" Grid.Column="0"
+                                                             Width="34.23" Height="36"
+                                                             VerticalAlignment="Center"
+                                                             HorizontalAlignment="Left" Margin="0,0,20,0">
+                                                        <Canvas Width="37" Height="38">
+                                                            <Path Stroke="#EEEEEE" StrokeThickness="2"
                                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
                                                                 <Path.Data>
                                                                     <GeometryGroup>
-                                                                        <PathGeometry Figures="M10.6946 5.80371L5.80225 10.696"/>
-                                                                        <PathGeometry Figures="M5.80225 5.80371L10.6946 10.696"/>
-                                                                        <PathGeometry Figures="M8.25 15.75C12.3921 15.75 15.75 12.3921 15.75 8.25C15.75 4.10786 12.3921 0.75 8.25 0.75C4.10786 0.75 0.75 4.10786 0.75 8.25C0.75 12.3921 4.10786 15.75 8.25 15.75Z"/>
-                                                                    </GeometryGroup>
-                                                                </Path.Data>
-                                                            </Path>
-                                                        </Canvas>
-                                                    </ControlTemplate>
-                                                </Button.Template>
-                                            </Button>
-                                        </Grid>
-                                        <Button Grid.Column="1" Width="110" Height="38" Cursor="Hand" Margin="10,0,0,0"
-                                                Click="GetVerificationCode_Click">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Grid Width="110" Height="38">
-                                                        <Path Data="M115.001 5.08038L11 5.00018L5 11.0002V43.0002H6.8L109.001 43.0804L115.001 37.0804V5.08038Z"
-                                                              Stretch="Fill" Fill="{StaticResource TabSelectedGradient}"/>
-                                                        <TextBlock Text="{lex:Loc Settings.GetVerificationCode}"
-                                                                   Foreground="#FFFFFF" FontSize="16" FontWeight="Bold"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                    </Grid>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                        </Button>
-                                    </Grid>-->
-
-                                    <!-- Row 11: 修改邮箱 确认/取消 -->
-                                    <!--<StackPanel Grid.Row="11" Grid.ColumnSpan="2" Orientation="Horizontal"
-                                                HorizontalAlignment="Center" Margin="0,0,0,0">
-                                        <Button x:Name="ConfirmEmailBtn" Height="27" Cursor="Hand" Margin="0,0,100,0"
-                                                Click="ConfirmChangeEmail_Click">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Grid Height="27" MinWidth="122"
-                                                          SizeChanged="ConfirmButtonBg_SizeChanged">
-                                                        <Path Stretch="Fill" Fill="{StaticResource TabSelectedGradient}"/>
-                                                        <TextBlock Text="{lex:Loc Settings.ConfirmChange}"
-                                                                   Foreground="#FFFFFF" FontSize="16" FontWeight="Bold"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                   Margin="8,0"/>
-                                                    </Grid>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                        </Button>
-                                        <Button x:Name="CancelEmailBtn" Height="27" Cursor="Hand"
-                                                Click="CancelChange_Click" Tag="ChangeEmail">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Grid Height="27" MinWidth="122"
-                                                          SizeChanged="ConfirmButtonBg_SizeChanged">
-                                                        <Path Stretch="Fill" Fill="#CC3B3B3B"/>
-                                                        <TextBlock Text="{lex:Loc Settings.CancelChange}"
-                                                                   Foreground="#EEEEEE" FontSize="16" FontWeight="Bold"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                   Margin="8,0"/>
-                                                    </Grid>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                        </Button>
-                                    </StackPanel>-->
-                                </Grid>
-                            </StackPanel>
-                                </Border>
-                    </StackPanel>
-
-                    <!-- 右侧：账户管理 -->
-                    <Border Grid.Column="1" Margin="102,0,0,0" VerticalAlignment="Top">
-                        <StackPanel>
-                            <StackPanel Style="{StaticResource SectionTitleContainerStyle}" Margin="0,0,0,20">
-                                <Grid Width="8" Height="26" Effect="{StaticResource TitleIconShadow}">
-                                    <Path Data="M0 2L2 0H4L0 4V2Z M8 0H6L0 6V26H5L8 23V0Z" Fill="{StaticResource TabSelectedGradient}"/>
-                                </Grid>
-                                <TextBlock Text="{lex:Loc Settings.AccountManagement}" Style="{StaticResource SectionTitleStyle}"/>
-                            </StackPanel>
-
-                            <!-- 未登录状态 -->
-                            <StackPanel x:Name="NotLoggedInAccountPanel" Visibility="Visible">
-                                <!-- 登录账户图标+文字 -->
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                    <Viewbox Width="16" Height="17"
-                                             Margin="0,0,10,0"
-                                             VerticalAlignment="Center">
-                                        <Canvas Width="16" Height="17">
-                                            <Path Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                <Path.Data>
-                                                    <GeometryGroup>
-                                                        <PathGeometry Figures="M11.1346 12.2885V14.5962C11.1346 14.9022 11.013 15.1957 10.7967 15.412C10.5803 15.6284 10.2868 15.75 9.98077 15.75H1.90385C1.59783 15.75 1.30434 15.6284 1.08795 15.412C0.871566 15.1957 0.75 14.9022 0.75 14.5962V1.90385C0.75 1.59783 0.871566 1.30434 1.08795 1.08795C1.30434 0.871566 1.59783 0.75 1.90385 0.75H9.98077C10.2868 0.75 10.5803 0.871566 10.7967 1.08795C11.013 1.30434 11.1346 1.59783 11.1346 1.90385V4.21154"/>
-                                                        <PathGeometry Figures="M14.75 8.25H6.67308"/>
-                                                        <PathGeometry Figures="M8.98242 5.94238L6.67473 8.25008L8.98242 10.5578"/>
-                                                    </GeometryGroup>
-                                                </Path.Data>
-                                            </Path>
-                                        </Canvas>
-                                    </Viewbox>
-                                    <TextBlock Text="{lex:Loc Settings.LoginAccountLabel}"
-                                               Foreground="#EEEEEE"
-                                               FontSize="16"
-                                               FontWeight="Regular"
-                                               VerticalAlignment="Center"/>
-                                </StackPanel>
-
-                                <!-- 登录/注册提示文本边框 -->
-                                <Grid Width="600" Height="98" Margin="0,0,0,10">
-                                    <Path Data="M5 16.4737V103H593L605 91.5263V5H17L5 16.4737Z"
-                                          Stretch="Fill"
-                                          Fill="#33EEEEEE"/>
-                                    <StackPanel VerticalAlignment="Center" Margin="21,0,0,0">
-                                        <TextBlock Text="{lex:Loc Settings.LoginRegisterPrompt}"
-                                                   Foreground="#EEEEEE"
-                                                   FontSize="16"
-                                                   FontWeight="Bold"
-                                                   HorizontalAlignment="Left"/>
-                                        <TextBlock Text="{lex:Loc Settings.LoginSyncPrompt}"
-                                                   Foreground="#99EEEEEE"
-                                                   FontSize="16"
-                                                   FontWeight="Regular"
-                                                   MaxWidth="560"
-                                                   TextWrapping="Wrap"
-                                                   HorizontalAlignment="Left"
-                                                   Margin="0,10,0,0"/>
-                                    </StackPanel>
-                                </Grid>
-
-                                <!-- 立即登录按钮 -->
-                                <Button Width="140" Height="27"
-                                        Cursor="Hand"
-                                        HorizontalAlignment="Center"
-                                        Click="LoginNowButton_Click">
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Grid Width="140" Height="27">
-                                                <Path Data="M0 5.78571V27H134L140 21.2143V0H6L0 5.78571Z"
-                                                      Stretch="Fill"
-                                                      Fill="{StaticResource TabSelectedGradient}"
-                                                      Stroke="Transparent"
-                                                      StrokeThickness="0"/>
-                                                <StackPanel Orientation="Horizontal"
-                                                            HorizontalAlignment="Center"
-                                                            VerticalAlignment="Center">
-                                                    <Viewbox Width="14" Height="14"
-                                                             Margin="0,0,10,0">
-                                                        <Canvas Width="16" Height="17">
-                                                            <Path Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                                <Path.Data>
-                                                                    <GeometryGroup>
-                                                                        <PathGeometry Figures="M7.88086 8.25C9.95193 8.25 11.6309 6.57107 11.6309 4.5C11.6309 2.42893 9.95193 0.75 7.88086 0.75C5.80979 0.75 4.13086 2.42893 4.13086 4.5C4.13086 6.57107 5.80979 8.25 7.88086 8.25Z"/>
-                                                                        <PathGeometry Figures="M15.0115 15.7505C14.5271 14.24 13.5755 12.9223 12.294 11.9874C11.0124 11.0526 9.46708 10.5488 7.88077 10.5488C6.29446 10.5488 4.74912 11.0526 3.46756 11.9874C2.18599 12.9223 1.23441 14.24 0.75 15.7505H15.0115Z"/>
+                                                                        <PathGeometry Figures="M27.1089 9.99965C27.1089 14.97 23.0796 18.9993 18.1091 18.9993C13.1387 18.9993 9.10938 14.97 9.10938 9.99965C9.10938 5.02928 13.1387 1 18.1091 1C23.0796 1 27.1089 5.02928 27.1089 9.99965Z"/>
+                                                                        <PathGeometry Figures="M35.2268 36.9993C34.0642 33.3741 31.7805 30.2118 28.7048 27.9682C25.6291 25.7246 21.9204 24.5156 18.1134 24.5156C14.3063 24.5156 10.5976 25.7246 7.52196 27.9682C4.44629 30.2118 2.16255 33.3741 1 36.9993H35.2268Z"/>
                                                                     </GeometryGroup>
                                                                 </Path.Data>
                                                             </Path>
                                                         </Canvas>
                                                     </Viewbox>
-                                                    <TextBlock Text="{lex:Loc Settings.LoginNow}"
-                                                               Foreground="#EEEEEE"
-                                                               FontSize="16"
-                                                               FontWeight="Bold"/>
+                                                    <!-- 行0：用户名 标签 + 说明 -->
+                                                    <StackPanel Grid.Row="0" Grid.Column="1"
+                                                                VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                                Margin="0,0,50,0">
+                                                        <TextBlock Text="{lex:Loc Settings.Username}"
+                                                                   Foreground="#EEEEEE" FontSize="16" FontWeight="Bold"/>
+                                                        <TextBlock Text="{lex:Loc Settings.UsernameHint}"
+                                                                   Foreground="#99EEEEEE" FontSize="16"
+                                                                   Margin="0,10,0,0"/>
+                                                    </StackPanel>
+                                                    <!-- 行0：用户名 值（带边框 + 修改按钮） -->
+                                                    <Grid Grid.Row="0" Grid.Column="2" Height="43" VerticalAlignment="Center">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <!-- 值边框（仅包含文本，宽度随剩余空间动态生成） -->
+                                                        <Grid Grid.Column="0" Height="43" VerticalAlignment="Center"
+                                                              SizeChanged="ValueBorder_SizeChanged">
+                                                            <!-- 边框形状：左上 / 右下切角，随宽度动态生成 -->
+                                                            <Path Stretch="Fill" Fill="#33EEEEEE"/>
+                                                            <TextBlock x:Name="UsernameText"
+                                                                       Text="Racer"
+                                                                       Foreground="#EEEEEE" FontSize="16"
+                                                                       FontFamily="{StaticResource OrbitronFont}"
+                                                                       VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                                       Margin="20,0,20,0"
+                                                                       TextTrimming="CharacterEllipsis"/>
+                                                            <!-- 行内编辑框：点击「修改」后显示，用于输入新用户名 -->
+                                                            <TextBox x:Name="UsernameEditBox"
+                                                                     Visibility="Collapsed"
+                                                                     Background="Transparent" BorderThickness="0"
+                                                                     Foreground="#EEEEEE" CaretBrush="#EEEEEE"
+                                                                     FontSize="16" FontFamily="{StaticResource OrbitronFont}"
+                                                                     VerticalAlignment="Center" Margin="20,0,20,0"
+                                                                     MaxLength="20"
+                                                                     KeyDown="UsernameEditBox_KeyDown"/>
+                                                        </Grid>
+                                                        <!-- 修改按钮（位于边框右侧，不在边框内） -->
+                                                        <Button x:Name="EditUsernameButton" Grid.Column="1" Width="66" Height="38"
+                                                                VerticalAlignment="Center"
+                                                                Margin="20,0,0,0" Cursor="Hand"
+                                                                Content="{lex:Loc Settings.Modify}"
+                                                                Click="EditUsernameButton_Click">
+                                                            <Button.Template>
+                                                                <ControlTemplate TargetType="Button">
+                                                                    <Grid Width="66" Height="38" Background="Transparent">
+                                                                        <Path Data="M71.001 5.0529L11 5L5 10.9916V42.9469H6.8L65.001 43L71.001 37.0084V5.0529Z"
+                                                                              Stretch="Fill"
+                                                                              Fill="{StaticResource TabSelectedGradient}"/>
+                                                                        <TextBlock Text="{TemplateBinding Content}"
+                                                                                   Foreground="#FFFFFF" FontSize="16" FontWeight="Bold"
+                                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                    </Grid>
+                                                                </ControlTemplate>
+                                                            </Button.Template>
+                                                        </Button>
+                                                    </Grid>
+
+                                                    <!-- 行1：分隔线 -->
+                                                    <Rectangle Grid.Row="1" Grid.ColumnSpan="3" Height="1" Fill="#4DEEEEEE" Margin="0,20,0,20"/>
+
+                                                    <!-- 行2：用户ID 图标 -->
+                                                    <Viewbox Grid.Row="2" Grid.Column="0"
+                                                             Width="36" Height="36"
+                                                             VerticalAlignment="Center"
+                                                             HorizontalAlignment="Left" Margin="0,0,20,0">
+                                                        <Canvas Width="38" Height="38">
+                                                            <Path Stroke="#EEEEEE" StrokeThickness="2"
+                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
+                                                                <Path.Data>
+                                                                    <GeometryGroup>
+                                                                        <PathGeometry Figures="M37.003 28.6934V34.2318C37.003 34.9663 36.7112 35.6706 36.1919 36.19C35.6726 36.7093 34.9682 37.0011 34.2338 37.0011H28.6953"/>
+                                                                        <PathGeometry Figures="M28.6953 1H34.2338C34.9682 1 35.6726 1.29176 36.1919 1.81109C36.7112 2.33042 37.003 3.03479 37.003 3.76923V9.30769"/>
+                                                                        <PathGeometry Figures="M1 9.30769V3.76923C1 3.03479 1.29176 2.33042 1.81109 1.81109C2.33042 1.29176 3.03479 1 3.76923 1H9.30769"/>
+                                                                        <PathGeometry Figures="M9.30769 37.0011H3.76923C3.03479 37.0011 2.33042 36.7093 1.81109 36.19C1.29176 35.6706 1 34.9663 1 34.2318V28.6934"/>
+                                                                        <PathGeometry Figures="M24.5379 12.0756C24.5379 15.1344 22.0582 17.614 18.9994 17.614C15.9406 17.614 13.4609 15.1344 13.4609 12.0756C13.4609 9.01676 15.9406 6.53711 18.9994 6.53711C22.0582 6.53711 24.5379 9.01676 24.5379 12.0756Z"/>
+                                                                        <PathGeometry Figures="M27.7515 28.6912C26.964 27.0375 25.7241 25.6408 24.1753 24.6629C22.6266 23.685 20.8324 23.166 19.0008 23.166C17.1691 23.166 15.375 23.685 13.8262 24.6629C12.2775 25.6408 11.0375 27.0375 10.25 28.6912"/>
+                                                                    </GeometryGroup>
+                                                                </Path.Data>
+                                                            </Path>
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                    <!-- 行2：用户ID 标签 + 说明 -->
+                                                    <StackPanel Grid.Row="2" Grid.Column="1"
+                                                                VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                                Margin="0,0,50,0">
+                                                        <TextBlock Text="{lex:Loc Settings.UserId}"
+                                                                   Foreground="#EEEEEE" FontSize="16" FontWeight="Bold"/>
+                                                        <TextBlock Text="{lex:Loc Settings.UserIdHint}"
+                                                                   Foreground="#99EEEEEE" FontSize="16"
+                                                                   Margin="0,10,0,0"/>
+                                                    </StackPanel>
+                                                    <!-- 行2：用户ID 值（带边框） -->
+                                                    <Grid Grid.Row="2" Grid.Column="2"
+                                                          Height="43" VerticalAlignment="Center"
+                                                          SizeChanged="ValueBorder_SizeChanged">
+                                                        <Path Stretch="Fill" Fill="#33EEEEEE"/>
+                                                        <TextBlock x:Name="UserIdText"
+                                                                   Foreground="#EEEEEE" FontSize="16"
+                                                                   FontFamily="{StaticResource OrbitronFont}"
+                                                                   VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                                   Margin="20,0,20,0"
+                                                                   TextTrimming="CharacterEllipsis"/>
+                                                    </Grid>
+
+                                                    <!-- 行3：分隔线 -->
+                                                    <Rectangle Grid.Row="3" Grid.ColumnSpan="3" Height="1" Fill="#4DEEEEEE" Margin="0,20,0,20"/>
+
+                                                    <!-- 行4：邮箱 图标 -->
+                                                    <Viewbox Grid.Row="4" Grid.Column="0"
+                                                             Width="36" Height="29.08"
+                                                             VerticalAlignment="Center"
+                                                             HorizontalAlignment="Left" Margin="0,0,20,0">
+                                                        <Canvas Width="38" Height="32">
+                                                            <Path Stroke="#EEEEEE" StrokeThickness="2"
+                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
+                                                                <Path.Data>
+                                                                    <GeometryGroup>
+                                                                        <PathGeometry Figures="M3.76923 1H34.2308C35.7602 1 37 2.23983 37 3.76923V27.3077C37 28.8371 35.7602 30.0769 34.2308 30.0769H3.76923C2.23983 30.0769 1 28.8371 1 27.3077V3.76923C1 2.23983 2.23983 1 3.76923 1Z"/>
+                                                                        <PathGeometry Figures="M1 4.46094L17.2277 18.3071C17.7253 18.7216 18.3524 18.9485 19 18.9485C19.6476 18.9485 20.2747 18.7216 20.7723 18.3071L37 4.46094"/>
+                                                                    </GeometryGroup>
+                                                                </Path.Data>
+                                                            </Path>
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                    <!-- 行4：邮箱 标签 + 说明 -->
+                                                    <StackPanel Grid.Row="4" Grid.Column="1"
+                                                                VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                                Margin="0,0,50,0">
+                                                        <TextBlock Text="{lex:Loc Settings.Email}"
+                                                                   Foreground="#EEEEEE" FontSize="16" FontWeight="Bold"/>
+                                                        <TextBlock Text="{lex:Loc Settings.EmailHint}"
+                                                                   Foreground="#99EEEEEE" FontSize="16"
+                                                                   Margin="0,10,0,0"/>
+                                                    </StackPanel>
+                                                    <!-- 行4：邮箱 值（带边框） -->
+                                                    <Grid Grid.Row="4" Grid.Column="2"
+                                                          Height="43" VerticalAlignment="Center"
+                                                          SizeChanged="ValueBorder_SizeChanged">
+                                                        <Path Stretch="Fill" Fill="#33EEEEEE"/>
+                                                        <TextBlock x:Name="EmailText"
+                                                                   Text="Racer@Mail.com"
+                                                                   Foreground="#EEEEEE" FontSize="16"
+                                                                   FontFamily="{StaticResource OrbitronFont}"
+                                                                   VerticalAlignment="Center" HorizontalAlignment="Left"
+                                                                   Margin="20,0,20,0"
+                                                                   TextTrimming="CharacterEllipsis"/>
+                                                    </Grid>
+                                                </Grid>
+                                            </StackPanel>
+                
+                
+                                            <!-- 第二行：安全设置 -->
+                                            <StackPanel Margin="21,0,21,21">
+                                                <StackPanel Style="{StaticResource SectionTitleContainerStyle}" Margin="0,0,0,16">
+                                                    <Grid Width="8" Height="26" Effect="{StaticResource TitleIconShadow}">
+                                                        <Path Data="M0 2L2 0H4L0 4V2Z M8 0H6L0 6V26H5L8 23V0Z" Fill="{StaticResource TabSelectedGradient}"/>
+                                                    </Grid>
+                                                    <TextBlock Text="{lex:Loc Settings.SecuritySettings}" Style="{StaticResource SectionTitleStyle}"/>
                                                 </StackPanel>
-                                            </Grid>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                </Button>
-                            </StackPanel>
-
-                            <!-- 已登录状态 -->
-                            <StackPanel x:Name="LoggedInAccountPanel" Visibility="Collapsed">
-                                <!-- 退出登录图标+文字 -->
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                                    <Viewbox Width="17" Height="17"
-                                             Margin="0,0,10,0"
-                                             VerticalAlignment="Center">
-                                        <Canvas Width="17" Height="17">
-                                            <Path Stroke="#EEEEEE" StrokeThickness="1.5"
-                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                <Path.Data>
-                                                    <GeometryGroup>
-                                                        <PathGeometry Figures="M11.1346 12.2885V14.5962C11.1346 14.9022 11.013 15.1957 10.7967 15.412C10.5803 15.6284 10.2868 15.75 9.98077 15.75H1.90385C1.59783 15.75 1.30434 15.6284 1.08795 15.412C0.871566 15.1957 0.75 14.9022 0.75 14.5962V1.90385C0.75 1.59783 0.871566 1.30434 1.08795 1.08795C1.30434 0.871566 1.59783 0.75 1.90385 0.75H9.98077C10.2868 0.75 10.5803 0.871566 10.7967 1.08795C11.013 1.30434 11.1346 1.59783 11.1346 1.90385V4.21154"/>
-                                                        <PathGeometry Figures="M7.67383 8.25H15.7508"/>
-                                                        <PathGeometry Figures="M13.4414 5.94238L15.7491 8.25008L13.4414 10.5578"/>
-                                                    </GeometryGroup>
-                                                </Path.Data>
-                                            </Path>
-                                        </Canvas>
-                                    </Viewbox>
-                                    <TextBlock Text="{lex:Loc Settings.Logout}"
-                                               Foreground="#EEEEEE"
-                                               FontSize="16"
-                                               FontWeight="Bold"
-                                               VerticalAlignment="Center"/>
-                                </StackPanel>
-
-                                <!-- 退出确认文本边框 -->
-                                <Grid Width="600" Height="98" Margin="0,0,0,10">
-                                    <Path Data="M5 16.4737V103H593L605 91.5263V5H17L5 16.4737Z"
-                                          Stretch="Fill"
-                                          Fill="#33EEEEEE"/>
-                                    <StackPanel VerticalAlignment="Center" Margin="21,0,21,0">
-                                        <TextBlock Text="{lex:Loc Settings.LogoutConfirmPrompt}"
-                                                   Foreground="#EEEEEE"
-                                                   FontSize="16"
-                                                   FontWeight="Bold"/>
-                                        <TextBlock Text="{lex:Loc Settings.LogoutConfirmHint}"
-                                                   Foreground="#99EEEEEE"
-                                                   FontSize="16"
-                                                   FontWeight="Regular"
-                                                   MaxWidth="559"
-                                                   TextWrapping="WrapWithOverflow"
-                                                   Margin="0,14,0,0"/>
-                                    </StackPanel>
+                
+                                                <!-- 左右两个卡片（修改密码 / 邮箱换绑） -->
+                                                <Grid x:Name="LoggedInSecurityPanel" Margin="0,0,0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="20"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                
+                                                    <!-- 修改密码 -->
+                                                    <Grid Grid.Column="0" ClipToBounds="True"
+                                                          Background="Transparent" Cursor="Hand"
+                                                          MouseLeftButtonUp="ChangePasswordCard_MouseLeftButtonUp">
+                                                        <!-- 卡片形状：左上 / 右下切角 -->
+                                                        <Path Data="M490 5H11L5 11V97H6.61368H484L490 91V5Z"
+                                                              Stretch="Fill" Fill="#26EEEEEE"/>
+                                                        <!-- 两列：图标 / 标题+说明 -->
+                                                        <Grid Margin="20" VerticalAlignment="Center">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Viewbox Grid.Column="0" Width="36" Height="36"
+                                                                     VerticalAlignment="Center" Margin="0,0,20,0">
+                                                                <Canvas Width="38" Height="38">
+                                                                    <Path Stroke="#EEEEEE" StrokeThickness="2"
+                                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
+                                                                        <Path.Data>
+                                                                            <GeometryGroup>
+                                                                                <PathGeometry Figures="M20.0012 36.8143C19.3595 37.0619 18.6486 37.0619 18.0069 36.8143V36.8143C12.9954 34.8492 8.69226 31.4197 5.65858 26.973C2.62491 22.5262 1.00148 17.2686 1 11.8855V3.76986C1 3.03525 1.29182 2.33072 1.81127 1.81127C2.33072 1.29182 3.03525 1 3.76986 1H34.2383C34.9729 1 35.6775 1.29182 36.1969 1.81127C36.7163 2.33072 37.0082 3.03525 37.0082 3.76986V11.8578C37.0123 17.2456 35.3914 22.5093 32.3574 26.9615C29.3234 31.4138 25.0172 34.8475 20.0012 36.8143V36.8143Z"/>
+                                                                                <PathGeometry Figures="M14.848 14.8496H23.1576C24.6873 14.8496 25.9274 16.0897 25.9274 17.6195V23.1592C25.9274 24.6889 24.6873 25.929 23.1576 25.929H14.848C13.3182 25.929 12.0781 24.6889 12.0781 23.1592V17.6195C12.0781 16.0897 13.3182 14.8496 14.848 14.8496Z"/>
+                                                                                <PathGeometry Figures="M23.1611 14.8485V12.0786C23.1611 11.533 23.0537 10.9927 22.8449 10.4886C22.6361 9.98457 22.33 9.52655 21.9442 9.14074C21.5584 8.75493 21.1004 8.44889 20.5963 8.24009C20.0922 8.03129 19.552 7.92383 19.0064 7.92383C18.4607 7.92383 17.9205 8.03129 17.4164 8.24009C16.9123 8.44889 16.4543 8.75493 16.0685 9.14074C15.6827 9.52655 15.3766 9.98457 15.1678 10.4886C14.959 10.9927 14.8516 11.533 14.8516 12.0786V14.8485"/>
+                                                                            </GeometryGroup>
+                                                                        </Path.Data>
+                                                                    </Path>
+                                                                </Canvas>
+                                                            </Viewbox>
+                                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                                <TextBlock Text="{lex:Loc Settings.ChangePassword}"
+                                                                           Foreground="#EEEEEE" FontSize="16" FontWeight="Bold"/>
+                                                                <TextBlock Text="{lex:Loc Settings.ChangePasswordHint}"
+                                                                           Foreground="#99EEEEEE" FontSize="16"
+                                                                           TextWrapping="Wrap" Margin="0,10,0,0"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                        <!-- 右侧箭头 -->
+                                                        <Viewbox Width="14" Height="32"
+                                                                 HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                 Margin="0,0,20,0">
+                                                            <Canvas Width="14" Height="32">
+                                                                <Path Data="M1 31L12.7115 16.8077C12.8025 16.7041 12.8751 16.579 12.9248 16.4401C12.9744 16.3011 13 16.1514 13 16C13 15.8486 12.9744 15.6989 12.9248 15.5599C12.8751 15.421 12.8025 15.2959 12.7115 15.1923L0.999999 1"
+                                                                      Stroke="#EEEEEE" StrokeThickness="2"
+                                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                                      StrokeLineJoin="Round"/>
+                                                            </Canvas>
+                                                        </Viewbox>
+                                                    </Grid>
+                
+                                                    <!-- 邮箱换绑 -->
+                                                    <Grid Grid.Column="2" ClipToBounds="True"
+                                                          Background="Transparent" Cursor="Hand"
+                                                          MouseLeftButtonUp="RebindEmailCard_MouseLeftButtonUp">
+                                                        <!-- 卡片形状：左上 / 右下切角 -->
+                                                        <Path Data="M490 5H11L5 11V97H6.61368H484L490 91V5Z"
+                                                              Stretch="Fill" Fill="#26EEEEEE"/>
+                                                        <!-- 两列：图标 / 标题+说明 -->
+                                                        <Grid Margin="20" VerticalAlignment="Center">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Viewbox Grid.Column="0" Width="36" Height="29.08"
+                                                                     VerticalAlignment="Center" Margin="0,0,20,0">
+                                                                <Canvas Width="38" Height="32">
+                                                                    <Path Stroke="#EEEEEE" StrokeThickness="2"
+                                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
+                                                                        <Path.Data>
+                                                                            <GeometryGroup>
+                                                                                <PathGeometry Figures="M3.76923 1H34.2308C35.7602 1 37 2.23983 37 3.76923V27.3077C37 28.8371 35.7602 30.0769 34.2308 30.0769H3.76923C2.23983 30.0769 1 28.8371 1 27.3077V3.76923C1 2.23983 2.23983 1 3.76923 1Z"/>
+                                                                                <PathGeometry Figures="M1 4.46094L17.2277 18.3071C17.7253 18.7216 18.3524 18.9485 19 18.9485C19.6476 18.9485 20.2747 18.7216 20.7723 18.3071L37 4.46094"/>
+                                                                            </GeometryGroup>
+                                                                        </Path.Data>
+                                                                    </Path>
+                                                                </Canvas>
+                                                            </Viewbox>
+                                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                                <TextBlock Text="{lex:Loc Settings.RebindEmail}"
+                                                                           Foreground="#EEEEEE" FontSize="16" FontWeight="Bold"/>
+                                                                <TextBlock Text="{lex:Loc Settings.RebindEmailHint}"
+                                                                           Foreground="#99EEEEEE" FontSize="16"
+                                                                           TextWrapping="Wrap" Margin="0,10,0,0"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                        <!-- 右侧箭头 -->
+                                                        <Viewbox Width="14" Height="32"
+                                                                 HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                 Margin="0,0,20,0">
+                                                            <Canvas Width="14" Height="32">
+                                                                <Path Data="M1 31L12.7115 16.8077C12.8025 16.7041 12.8751 16.579 12.9248 16.4401C12.9744 16.3011 13 16.1514 13 16C13 15.8486 12.9744 15.6989 12.9248 15.5599C12.8751 15.421 12.8025 15.2959 12.7115 15.1923L0.999999 1"
+                                                                      Stroke="#EEEEEE" StrokeThickness="2"
+                                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                                      StrokeLineJoin="Round"/>
+                                                            </Canvas>
+                                                        </Viewbox>
+                                                    </Grid>
+                                                </Grid>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
                                 </Grid>
-
-                                <!-- 确认退出 / 取消 按钮 -->
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <Button x:Name="ConfirmLogoutBtn" Height="27" Cursor="Hand" Margin="0,0,100,0"
-                                            Click="ConfirmLogout_Click">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Grid Height="27" MinWidth="122"
-                                                      SizeChanged="ConfirmButtonBg_SizeChanged">
-                                                    <Path Stretch="Fill"
-                                                          Fill="{StaticResource TabSelectedGradient}"/>
-                                                    <TextBlock Text="{lex:Loc Settings.ConfirmLogout}"
-                                                               Foreground="#FFFFFF"
-                                                               FontSize="16"
-                                                               FontWeight="Bold"
-                                                               HorizontalAlignment="Center"
-                                                               VerticalAlignment="Center"
-                                                               Margin="0,0"/>
-                                                </Grid>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                    </Button>
-                                    <Button x:Name="CancelLogoutBtn" Height="27" Cursor="Hand"
-                                            Click="CancelChange_Click" Tag="Logout">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Grid Height="27" MinWidth="122"
-                                                      SizeChanged="ConfirmButtonBg_SizeChanged">
-                                                    <Path Stretch="Fill"
-                                                          Fill="#CC3B3B3B"/>
-                                                    <TextBlock Text="{lex:Loc Settings.CancelChange}"
-                                                               Foreground="#EEEEEE"
-                                                               FontSize="16"
-                                                               FontWeight="Bold"
-                                                               HorizontalAlignment="Center"
-                                                               VerticalAlignment="Center"
-                                                               Margin="0,0"/>
-                                                </Grid>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                    </Button>
-                                </StackPanel>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                </Grid>
             </Grid>
         </ScrollViewer>
     </Grid>

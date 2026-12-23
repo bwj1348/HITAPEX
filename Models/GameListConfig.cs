@@ -7,7 +7,7 @@ namespace HITAPEX.Models;
 public static class GameListConfig
 {
     /// <summary>
-    /// 获取所有 31 款支持遥测的游戏列表。
+    /// 获取所有 34 款支持遥测的游戏列表。
     /// </summary>
     public static List<GameItem> GetGames()
     {
@@ -110,11 +110,11 @@ public static class GameListConfig
             new()
             {
                 Id = 3059520,
-                Name = "F1 25",
+                Name = "F1 25 / 26",
                 Abbreviation = "F1 25",
                 SteamId = "3059520",
-                Description = "F1 2025 赛季官方游戏，搭载最新赛历、车手阵容及规则变更。画面与 AI 全面升级，提供迄今最完整的 F1 模拟体验。",
-                DescriptionEn = "The official F1 2025 season game, featuring the latest race calendar, driver lineup, and regulation changes. With fully upgraded graphics and AI for the most complete F1 simulation yet.",
+                Description = "F1 25 与 F1 26 共用启动入口和 UDP 端口。使用 F1 26 时，请在游戏中选择 2026 格式。超车资格和直道模式仅在采用 2026 规则且数据匹配时可用。",
+                DescriptionEn = "F1 25 and F1 26 share a launcher and UDP port. For F1 26, select the 2026 UDP format in game. Overtake eligibility and straight mode require matching data and 2026 rules.",
                 CoverImageUrl = "/Assets/gameimage/F125_cover.png",
                 BgImageUrl = "/Assets/gameimage/F125_bg.png",
                 NeedsTelemetryConfig = true,
@@ -379,6 +379,36 @@ public static class GameListConfig
                 CoverImageUrl = "/Assets/gameimage/BNG_cover.png",
                 BgImageUrl = "/Assets/gameimage/BNG_bg.png",
                 NeedsTelemetryConfig = false,
+                NeedUdpPortConfig = true,
+            },
+
+            new()
+            {
+                Id = 299970,
+                Name = "Project Motor Racing",
+                Abbreviation = "PMR",
+                SteamId = "299970",
+                Description = "支持本机 UDP 单播和 224.0.0.150 组播。默认监听端口为 7576，游戏发送端口需与监听端口一致。",
+                DescriptionEn = "Supports local UDP unicast and multicast on 224.0.0.150. Match the game output port to the listening port (7576 by default).",
+                NeedUdpPortConfig = true,
+            },
+            new()
+            {
+                Id = 2077750,
+                Name = "Rennsport",
+                Abbreviation = "REN",
+                SteamId = "2077750",
+                Description = "遥测服务会自动向本机游戏注册，由系统分配接收端口。无需设置监听端口，不支持 UDP 转发。",
+                DescriptionEn = "The SDK registers with the local game automatically and receives data on a system-assigned port. UDP forwarding is unavailable.",
+            },
+            new()
+            {
+                Id = 1203190,
+                Name = "Wreckfest 2",
+                Abbreviation = "WF2",
+                SteamId = "1203190",
+                Description = "请将游戏的 UDP 遥测输出端口设为监听端口（默认 23123）。支持车轮抱死和打滑，不提供胎温与旗语。",
+                DescriptionEn = "Match the UDP output port to the listening port (23123 by default). Wheel lock and slip are available. Tire temperatures and race flags are unavailable.",
                 NeedUdpPortConfig = true,
             },
 

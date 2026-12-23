@@ -4,7 +4,7 @@ using System.Text;
 namespace HITAPEX.Services;
 
 /// <summary>
-/// TelemetrySDK.dll 的 C# P/Invoke 封装（SDK v1.0.0，10 个导出函数）。
+/// TelemetrySDK.dll 的 C# P/Invoke 封装（SDK v2.0.0，10 个导出函数）。
 /// 结构体/枚举/常量定义与《TelemetrySDK_API_Document.md》4.4 / 8.2 / 10.3 / 附录 A 逐行对应。
 /// </summary>
 public static class TelemetryAPI
@@ -25,7 +25,7 @@ public static class TelemetryAPI
     [DllImport("TelemetrySDK.dll", CallingConvention = CallingConvention.Cdecl)]
     public static extern void StopTelemetry();
 
-    /// <summary>获取 SDK 版本号（主*10000 + 次*100 + 修订，1.0.0 → 10000）</summary>
+    /// <summary>获取 SDK 版本号（主*10000 + 次*100 + 修订，2.0.0 → 20000）</summary>
     [DllImport("TelemetrySDK.dll", CallingConvention = CallingConvention.Cdecl)]
     public static extern int GetSDKVersion();
 
@@ -53,7 +53,7 @@ public static class TelemetryAPI
 
     /// <summary>获取失败码对应的中文错误消息（UTF-8）。buf=null 或 bufSize&lt;=0 时为探长模式，仅返回所需长度</summary>
     [DllImport("TelemetrySDK.dll", CallingConvention = CallingConvention.Cdecl)]
-    public static extern int GetLastTelemetryErrorMessage(byte[]? buf, int bufSize);
+    public static extern int GetLastTelemetryErrorMessage([Out] byte[]? buf, int bufSize);
 
     /// <summary>SDK/连接状态快照（每帧现算；未启动时返回 true + 全默认字段）</summary>
     [DllImport("TelemetrySDK.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -65,11 +65,11 @@ public static class TelemetryAPI
     #region Data Structures
 
     /// <summary>
-    /// 归一化遥测数据结构体（Pack=1，固定 512 字节，SDK v1.0.0 布局）。
-    /// 字段物理顺序 = VALID 位号（0-45），分组：驾驶输入 → 车辆动态 → 轮胎 → 动力系统 → 辅助系统 → 赛事状态 → 元信息。
+    /// 归一化遥测数据结构体（Pack=1，固定 512 字节，SDK v2.0.0 布局）。
+    /// 位 0–61 为已分配的支持位。iRacing 原生扭矩按游戏 ID 读取，不占支持位。
     /// 轮胎/刹车数组顺序：[0]=FL, [1]=FR, [2]=RL, [3]=RR。
     /// </summary>
-    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    [StructLayout(LayoutKind.Sequential, Pack = 1, CharSet = CharSet.Ansi)]
     public struct NormalizedData
     {
         // —— 驾驶输入（bit 0-5）——
@@ -77,12 +77,12 @@ public static class TelemetryAPI
         public float brake;                                      // 0.0-1.0
         public float steer;                                      // -1.0(左) ~ 1.0(右)
         public float clutch;                                     // 0.0-1.0，1=踩到底（与油门/刹车同向）
-        public int gear;                                         // 0=N, 1+=前进, -1=R1, -2=R2…
+        public int gear;                                         // 0=N, 1+=前进, -1=R
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 8)]
         public string gearLabel;                                 // "4H"/"R1" 等，空串=""
 
         // —— 车辆动态（bit 6-9）——
-        public float speed;                                      // km/h（恒非负）
+        public float speed;                                      // km/h
         public float rpm;
         public float maxRpm;
         public float shiftRpm;                                   // 建议换挡转速
@@ -93,11 +93,11 @@ public static class TelemetryAPI
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4)]
         public float[] tyreCoreTemp;                             // °C
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4)]
-        public float[] tyreTempInner;                            // °C 靠车体中心一侧
+        public float[] tyreTempInner;
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4)]
-        public float[] tyreTempMiddle;                           // °C 胎面中心
+        public float[] tyreTempMiddle;
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4)]
-        public float[] tyreTempOuter;                            // °C 胎体外侧
+        public float[] tyreTempOuter;
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4)]
         public float[] tyreWear;                                 // 0-100 递增%
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4)]
@@ -114,11 +114,11 @@ public static class TelemetryAPI
         public float oilTemp;                                    // °C
         public float turboPressure;                              // bar
         public float ersCharge;                                  // 0.0-1.0
-        public int ersDeployMode;                                // 档位索引（随游戏）
+        public int ersDeployMode;                                // 档位索引
         public int ersRecoveryLevel;                             // 0-100
         [MarshalAs(UnmanagedType.U1)] public bool isEngineRunning;
         [MarshalAs(UnmanagedType.U1)] public bool isIgnitionOn;
-        public int enginePowerMode;                              // 发动机模式（Engine Map）档位索引
+        public int enginePowerMode;                              // 档位索引
 
         // —— 辅助系统（bit 30-38）——
         [MarshalAs(UnmanagedType.U1)] public bool isPitLimiterActive;
@@ -134,10 +134,10 @@ public static class TelemetryAPI
         // —— 赛事状态（bit 39-45）——
         public int currentLap;                                   // 1 起计
         public int totalLaps;
-        public int position;                                     // 1 起计
+        public int position;
         public float currentLapTime;                             // 秒
-        public float lastLapTime;                                // 秒
-        public float bestLapTime;                                // 秒
+        public float lastLapTime;
+        public float bestLapTime;
 
         // —— 旗语（bit 45 共用一位；绿旗居首；可同帧并发多旗）——
         [MarshalAs(UnmanagedType.U1)] public bool isGreenFlag;
@@ -147,20 +147,43 @@ public static class TelemetryAPI
         [MarshalAs(UnmanagedType.U1)] public bool isWhiteFlag;
         [MarshalAs(UnmanagedType.U1)] public bool isCheckeredFlag;
         [MarshalAs(UnmanagedType.U1)] public bool isPenaltyFlag;
-        [MarshalAs(UnmanagedType.U1)] public bool isOrangeFlag;   // 肉丸旗（机械故障）
+        [MarshalAs(UnmanagedType.U1)] public bool isOrangeFlag;
         [MarshalAs(UnmanagedType.U1)] public bool isRedFlag;
-        [MarshalAs(UnmanagedType.U1)] public bool isScActive;     // 安全车
-        [MarshalAs(UnmanagedType.U1)] public bool isVscActive;    // 虚拟安全车
+        [MarshalAs(UnmanagedType.U1)] public bool isScActive;    // 安全车
+        [MarshalAs(UnmanagedType.U1)] public bool isVscActive;   // 虚拟安全车
 
-        // —— 元信息 ——
-        public ulong validFlags;                                 // 有效性掩码，见 ValidFlags
+        // 支持掩码
+        public ulong validFlags;                                 // 偏移 255，位 0–63
+        public ulong validFlagsHigh;                             // 偏移 263，位 64–127
 
-        // iRacing 方向盘力反馈扭矩（6 个 360Hz 采样；仅 GameId=266410 填充，其余游戏保持全 0）
+        // iRacing SteeringWheelTorque_ST：每 60 Hz 帧包含 6 个 360 Hz 子样本（N·m）。
+        // [0] 最旧，[5] 最新。SDK 定长截取，不足时尾补零，其他游戏全零。
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 6)]
-        public float[] steeringWheelTorqueST;
+        public float[] steeringWheelTorqueST;                     // 偏移 271，24 字节
 
-        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 225)]
-        public byte[] _reserved;                                 // 287 已用 + 225 = 512
+        // 扩展字段（位 46–58，从偏移 295 开始）
+        public float handbrake;                                  // 0.0-1.0 手刹行程
+        public float brakeBias;                                  // 前端制动力百分比 0-100
+        public float differentialPower;                          // 差速器油门侧锁定率 0-100
+        public float oilPressure;                                // kPa
+        [MarshalAs(UnmanagedType.U1)] public bool isOvertakeActive;
+        public float ersDeployedThisLap;                         // 本圈 ERS 释放量 %（占释放预算）
+        public float ersHarvestedThisLap;                        // 本圈 ERS 回收量 %（占回收预算）
+        [MarshalAs(UnmanagedType.U1)] public bool isHeadlightOn;
+        public int currentSector;                                // 1-32（场地赛 1-3，拉力赛段制可 >3）
+        public float deltaToBestLap;                             // 秒，正 = 慢于最快圈
+        public float estimatedLapTime;                           // 秒
+        public float gapAhead;                                   // 秒，与前车差距
+        public float gapBehind;                                  // 秒，与后车差距
+
+        [MarshalAs(UnmanagedType.U1)] public bool isOvertakeAvailable;
+        [MarshalAs(UnmanagedType.U1)] public bool isStraightModeAvailable;
+        [MarshalAs(UnmanagedType.U1)] public bool isStraightModeActive;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 120)]
+        public byte[] _reserved;                                 // 偏移 344
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 48)]
+        public byte[] _sdkTail;                                  // 偏移 464，内部占位
     }
 
     /// <summary>
@@ -216,7 +239,7 @@ public static class TelemetryAPI
         F1_2022 = 1692250,
         F1_2023 = 2108330,
         F1_2024 = 2488620,
-        F1_2025 = 3059520,
+        F1_2025 = 3059520, // F1 25 / 26 共用，按 UDP 包头自动识别
 
         // Forza 系列
         ForzaMotorsport = 2440510,
@@ -248,6 +271,9 @@ public static class TelemetryAPI
         IRacing = 266410,
         R3E = 211500,
         BeamNG = 284160,
+        PMR = 299970,
+        Rennsport = 2077750,
+        Wreckfest2 = 1203190,
 
         // 模拟驾驶
         SCSEts2 = 227300,
@@ -262,7 +288,7 @@ public static class TelemetryAPI
 
     #region ValidFlags 字段有效性掩码常量
 
-    /// <summary>字段有效性位掩码常量（bit 号 = 字段物理顺序），按位与 validFlags 判断对应字段是否有效</summary>
+    /// <summary>字段有效性位掩码常量（低 64 位），按位与 validFlags 判断对应字段是否有效</summary>
     public static class ValidFlags
     {
         public const ulong Throttle       = 1UL << 0;   // throttle
@@ -311,6 +337,24 @@ public static class TelemetryAPI
         public const ulong LastLap        = 1UL << 43;  // lastLapTime
         public const ulong BestLap        = 1UL << 44;  // bestLapTime
         public const ulong RaceFlag       = 1UL << 45;  // 旗语 11 bool 共用一位
+
+        // 扩展字段（位 46–58）
+        public const ulong Handbrake         = 1UL << 46;
+        public const ulong BrakeBias         = 1UL << 47;
+        public const ulong Differential      = 1UL << 48;
+        public const ulong OilPressure       = 1UL << 49;
+        public const ulong OvertakeActive    = 1UL << 50;
+        public const ulong ErsDeployedLap    = 1UL << 51;
+        public const ulong ErsHarvestedLap   = 1UL << 52;
+        public const ulong Headlight         = 1UL << 53;
+        public const ulong CurrentSector     = 1UL << 54;
+        public const ulong DeltaToBest       = 1UL << 55;
+        public const ulong EstimatedLap      = 1UL << 56;
+        public const ulong GapAhead          = 1UL << 57;
+        public const ulong GapBehind         = 1UL << 58;
+        public const ulong OvertakeAvailable = 1UL << 59;
+        public const ulong StraightModeAvailable = 1UL << 60;
+        public const ulong StraightModeActive    = 1UL << 61;
     }
 
     #endregion
@@ -339,7 +383,7 @@ public static class TelemetryAPI
         Connected = 2,     // 数据新鲜（dataAgeMs ≤ staleTimeoutMs）
         Stale = 3,         // 超阈值无新数据（游戏退出/暂停/回菜单）
         Disconnected = 4,  // 传输层失效（如 iRacing sim 退出）
-        UnknownAge = 5,    // ABI 兼容保留，1.0.0 起实际不可达
+        UnknownAge = 5,    // WRC 8/9/10 无逐帧计数器
     }
 
     /// <summary>SDK 运行状态（TelemetryStatus.sdkState）</summary>
@@ -354,25 +398,45 @@ public static class TelemetryAPI
     #region 辅助方法
 
     /// <summary>
-    /// 将挡位值转换为显示字符串（v1.0.0：-1=R1、-2=R2、-3=R3、-4=R4 多倒挡；0=N；1+=前进挡）。
+    /// SDK 1.x 和 2.x 结构体长度相同，必须同时核对版本和偏移。
     /// </summary>
-    public static string GetGearName(int gear) =>
-        gear switch
-        {
-            -1 => "R1",
-            -2 => "R2",
-            -3 => "R3",
-            -4 => "R4",
-            0 => "N",
-            >= 1 => gear.ToString(),
-            _ => "?"
-        };
+    public static void ValidateLayout(int version)
+    {
+        if (RuntimeInformation.ProcessArchitecture != Architecture.X64 || version / 10000 != 2)
+            throw new InvalidOperationException($"需要 x64 TelemetrySDK 2.x，实际版本编码为 {version}");
 
-    /// <summary>判断遥测数据是否有效（引擎转速或车速 > 0，视为游戏在赛道上）</summary>
-    public static bool IsDataValid(NormalizedData data) =>
-        data.rpm > 0.0f || data.speed > 0.0f;
+        if (Marshal.SizeOf<NormalizedData>() != 512 ||
+            Marshal.OffsetOf<NormalizedData>(nameof(NormalizedData.validFlags)) != 255 ||
+            Marshal.OffsetOf<NormalizedData>(nameof(NormalizedData.validFlagsHigh)) != 263 ||
+            Marshal.OffsetOf<NormalizedData>(nameof(NormalizedData.steeringWheelTorqueST)) != 271 ||
+            Marshal.OffsetOf<NormalizedData>(nameof(NormalizedData.handbrake)) != 295 ||
+            Marshal.OffsetOf<NormalizedData>(nameof(NormalizedData.isStraightModeActive)) != 343 ||
+            Marshal.SizeOf<TelemetryStatus>() != 20 ||
+            Marshal.SizeOf<TelemetryUDPSettings>() != 344)
+            throw new InvalidOperationException("TelemetrySDK 2.x 结构布局不匹配");
+    }
 
-    /// <summary>创建已初始化内联数组的 NormalizedData 实例（_reserved = 225）</summary>
+    public static string GetGearName(int gear) => gear switch
+    {
+        < 0 => $"R{-(long)gear}",
+        0 => "N",
+        _ => gear.ToString()
+    };
+
+    public static string GetGearName(in NormalizedData data) =>
+        HasFlag(data, ValidFlags.GearLabel) && !string.IsNullOrWhiteSpace(data.gearLabel)
+            ? data.gearLabel
+            : HasFlag(data, ValidFlags.Gear) ? GetGearName(data.gear) : "—";
+
+    public static bool SupportsBit(in NormalizedData data, int bit)
+    {
+        if (bit is < 0 or >= 128) throw new ArgumentOutOfRangeException(nameof(bit));
+        return bit < 64
+            ? (data.validFlags & (1UL << bit)) != 0
+            : (data.validFlagsHigh & (1UL << (bit - 64))) != 0;
+    }
+
+    /// <summary>创建已初始化内联数组的 NormalizedData 实例。</summary>
     public static NormalizedData CreateNormalizedData()
     {
         return new NormalizedData
@@ -388,12 +452,13 @@ public static class TelemetryAPI
             isWheelLocked = new bool[4],
             isWheelSlipping = new bool[4],
             steeringWheelTorqueST = new float[6],
-            _reserved = new byte[225],
+            _reserved = new byte[120],
+            _sdkTail = new byte[48],
         };
     }
 
     /// <summary>检查 validFlags 中指定字段是否有效</summary>
-    public static bool HasFlag(NormalizedData data, ulong flag) =>
+    public static bool HasFlag(in NormalizedData data, ulong flag) =>
         (data.validFlags & flag) != 0;
 
     /// <summary>获取最近一次 StartTelemetry 失败的中文错误消息（UTF-8，探长模式取长度后再读内容）</summary>
@@ -419,4 +484,11 @@ public static class TelemetryAPI
         status.dataAgeMs <= status.staleTimeoutMs;
 
     #endregion
+
+    /// <summary>WRC 补丁没有帧计数器，允许读取，但保留年龄未知的状态。</summary>
+    public static bool CanUseFrame(GameId game, TelemetryStatus status) =>
+        status.sdkState == (int)TelemetrySdkState.Running &&
+        (IsDataFresh(status) ||
+         (status.connState == (int)TelemetryConnState.UnknownAge &&
+          game is GameId.WRC8 or GameId.WRC9 or GameId.WRC10));
 }

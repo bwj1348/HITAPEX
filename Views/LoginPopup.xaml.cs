@@ -23,6 +23,9 @@ public partial class LoginPopup : UserControl
     /// </summary>
     private string? _stepupJwt;
 
+    /// <summary>换绑邮箱第一屏校验通过的当前密码，用于第二屏发码（服务端发码时强制校验）。</summary>
+    private string? _rebindPassword;
+
     /// <summary>邮箱格式校验正则。</summary>
     private static readonly Regex s_emailRegex = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled);
 
@@ -52,6 +55,11 @@ public partial class LoginPopup : UserControl
         LoginFormPanel.Visibility = Visibility.Visible;
         RegisterFormPanel.Visibility = Visibility.Collapsed;
         ForgotPasswordFormPanel.Visibility = Visibility.Collapsed;
+        ChangePasswordFormPanel.Visibility = Visibility.Collapsed;
+        ChangePasswordSuccessPanel.Visibility = Visibility.Collapsed;
+        RebindEmailVerifyPanel.Visibility = Visibility.Collapsed;
+        RebindEmailStep2Panel.Visibility = Visibility.Collapsed;
+        RebindEmailSuccessPanel.Visibility = Visibility.Collapsed;
     }
 
     private void SwitchToRegisterPanel()
@@ -60,6 +68,11 @@ public partial class LoginPopup : UserControl
         LoginFormPanel.Visibility = Visibility.Collapsed;
         RegisterFormPanel.Visibility = Visibility.Visible;
         ForgotPasswordFormPanel.Visibility = Visibility.Collapsed;
+        ChangePasswordFormPanel.Visibility = Visibility.Collapsed;
+        ChangePasswordSuccessPanel.Visibility = Visibility.Collapsed;
+        RebindEmailVerifyPanel.Visibility = Visibility.Collapsed;
+        RebindEmailStep2Panel.Visibility = Visibility.Collapsed;
+        RebindEmailSuccessPanel.Visibility = Visibility.Collapsed;
     }
 
     private void SwitchToForgotPasswordPanel()
@@ -68,11 +81,67 @@ public partial class LoginPopup : UserControl
         LoginFormPanel.Visibility = Visibility.Collapsed;
         RegisterFormPanel.Visibility = Visibility.Collapsed;
         ForgotPasswordFormPanel.Visibility = Visibility.Visible;
+        ChangePasswordFormPanel.Visibility = Visibility.Collapsed;
+        ChangePasswordSuccessPanel.Visibility = Visibility.Collapsed;
+        RebindEmailVerifyPanel.Visibility = Visibility.Collapsed;
+        RebindEmailStep2Panel.Visibility = Visibility.Collapsed;
+        RebindEmailSuccessPanel.Visibility = Visibility.Collapsed;
         ForgotPasswordStep1Panel.Visibility = Visibility.Visible;
         ForgotPasswordStep2Panel.Visibility = Visibility.Collapsed;
         ForgotPasswordStep3Panel.Visibility = Visibility.Collapsed;
         // 重新开始流程（或 step-up 失效回退），作废旧的身份确认凭证
         _stepupJwt = null;
+    }
+
+    /// <summary>打开弹窗并显示「修改密码」表单（供账户设置页调用）。</summary>
+    public void ShowChangePassword()
+    {
+        Visibility = Visibility.Visible;
+        ResetChangePasswordInputs();
+        LoginFormPanel.Visibility = Visibility.Collapsed;
+        RegisterFormPanel.Visibility = Visibility.Collapsed;
+        ForgotPasswordFormPanel.Visibility = Visibility.Collapsed;
+        RebindEmailVerifyPanel.Visibility = Visibility.Collapsed;
+        RebindEmailStep2Panel.Visibility = Visibility.Collapsed;
+        RebindEmailSuccessPanel.Visibility = Visibility.Collapsed;
+        ChangePasswordSuccessPanel.Visibility = Visibility.Collapsed;
+        ChangePasswordFormPanel.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>打开弹窗并显示「邮箱换绑」表单（供账户设置页调用）。</summary>
+    public void ShowRebindEmail()
+    {
+        Visibility = Visibility.Visible;
+        ResetRebindEmailInputs();
+        LoginFormPanel.Visibility = Visibility.Collapsed;
+        RegisterFormPanel.Visibility = Visibility.Collapsed;
+        ForgotPasswordFormPanel.Visibility = Visibility.Collapsed;
+        ChangePasswordFormPanel.Visibility = Visibility.Collapsed;
+        ChangePasswordSuccessPanel.Visibility = Visibility.Collapsed;
+        RebindEmailVerifyPanel.Visibility = Visibility.Visible;
+        RebindEmailStep2Panel.Visibility = Visibility.Collapsed;
+        RebindEmailSuccessPanel.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>重置「修改密码」表单：清空三个密码框并还原水印 / 明文浮层 / 眼睛图标。</summary>
+    private void ResetChangePasswordInputs()
+    {
+        ClearAllErrors();
+        ResetPasswordBoxState(ChangeCurrentPasswordBox, ChangeCurrentPasswordPlaceholder, ChangeCurrentPasswordEyeBtn, "overlay_ChangeCurrentPassword");
+        ResetPasswordBoxState(ChangeNewPasswordBox, ChangeNewPasswordPlaceholder, ChangeNewPasswordEyeBtn, "overlay_ChangeNewPassword");
+        ResetPasswordBoxState(ChangeConfirmPasswordBox, ChangeConfirmPasswordPlaceholder, ChangeConfirmPasswordEyeBtn, "overlay_ChangeConfirmPassword");
+    }
+
+    /// <summary>重置「邮箱换绑」表单：清空密码框并恢复两个输入框的占位水印。</summary>
+    private void ResetRebindEmailInputs()
+    {
+        ClearAllErrors();
+        _rebindPassword = null;
+        ResetPasswordBoxState(RebindVerifyPasswordBox, RebindVerifyPasswordPlaceholder, RebindVerifyPasswordEyeBtn, "overlay_RebindVerifyPassword");
+        RebindEmailTextBox.Text = LocalizationService.Instance["Login.NewEmailPlaceholder"];
+        RebindEmailTextBox.Foreground = new SolidColorBrush(Color.FromArgb(0x99, 238, 238, 238));
+        RebindCodeTextBox.Text = LocalizationService.Instance["Settings.VerificationCodePlaceholder"];
+        RebindCodeTextBox.Foreground = new SolidColorBrush(Color.FromArgb(0x99, 238, 238, 238));
     }
 
     private void SwitchToForgotPassword_Click(object sender, RoutedEventArgs e) => SwitchToForgotPasswordPanel();
@@ -96,6 +165,7 @@ public partial class LoginPopup : UserControl
         ClearAllErrors();
         ResetRegisterTextBox(RegisterEmailTextBox, "Login.EmailPlaceholder");
         ResetRegisterTextBox(RegisterUsernameTextBox, "Login.UsernamePlaceholder");
+        ResetRegisterTextBox(RegisterVerificationCodeTextBox, "Settings.VerificationCodePlaceholder");
         RegisterPasswordBox.Password = string.Empty;
         RegisterPasswordPlaceholder.Visibility = Visibility.Visible;
         RegisterConfirmPasswordBox.Password = string.Empty;
@@ -432,20 +502,33 @@ public partial class LoginPopup : UserControl
     }
 
     // ════════════════════════════════════════════════════════════════
-    // 输入框错误提示（警告图标 + 文本，样式与账户设置一致；不改输入框样式）
+    // 输入框错误提示（警告图标 + 文本 + 输入框红色描边 / 底色）
     // ════════════════════════════════════════════════════════════════
 
-    /// <summary>在文本框内显示错误提示：清空原文本，展示警告图标 + 错误文本。</summary>
+    /// <summary>正常态输入框填充：#33EEEEEE。</summary>
+    private static readonly Brush s_inputNormalFill =
+        new SolidColorBrush(Color.FromArgb(0x33, 0xEE, 0xEE, 0xEE));
+
+    /// <summary>错误态输入框填充：#33C60E0E（20% 不透明度）。</summary>
+    private static readonly Brush s_inputErrorFill =
+        new SolidColorBrush(Color.FromArgb(0x33, 0xC6, 0x0E, 0x0E));
+
+    /// <summary>错误态输入框描边：#CCC60E0E（80% 不透明度）。</summary>
+    private static readonly Brush s_inputErrorStroke =
+        new SolidColorBrush(Color.FromArgb(0xCC, 0xC6, 0x0E, 0x0E));
+
+    /// <summary>在文本框内显示错误提示：清空原文本，输入框转错误态，展示警告图标 + 错误文本。</summary>
     private void ShowTextError(TextBox tb, ContentControl overlay, string message)
     {
         tb.Text = string.Empty;
         overlay.Content = message;
         overlay.Visibility = Visibility.Visible;
+        SetInputErrorState(tb, true);
     }
 
     /// <summary>
     /// 在密码框内显示错误提示：清空密码、隐藏水印、重置眼睛图标，
-    /// 移除明文显示浮层，再展示警告图标 + 错误文本。
+    /// 移除明文显示浮层，输入框转错误态，再展示警告图标 + 错误文本。
     /// </summary>
     private void ShowPasswordError(PasswordBox pb, TextBlock placeholder, Button? eyeBtn, ContentControl overlay, string message, string overlayTag)
     {
@@ -456,19 +539,21 @@ public partial class LoginPopup : UserControl
         pb.Visibility = Visibility.Visible;
         overlay.Content = message;
         overlay.Visibility = Visibility.Visible;
+        SetInputErrorState(pb, true);
     }
 
-    /// <summary>点击输入框（或其所在输入区域）时清除对应输入框的错误提示。</summary>
+    /// <summary>点击输入框（或其所在输入区域）时清除对应输入框的错误提示与错误态样式。</summary>
     private void Input_PreviewMouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (sender is FrameworkElement fe && fe.Tag is string overlayName &&
             FindName(overlayName) is ContentControl overlay)
         {
             overlay.Visibility = Visibility.Collapsed;
+            SetInputErrorState(fe, false);
         }
     }
 
-    /// <summary>清空所有表单的错误提示（面板切换时调用）。</summary>
+    /// <summary>清空所有表单的错误提示与错误态样式（面板切换时调用）。</summary>
     private void ClearAllErrors()
     {
         foreach (string name in new[]
@@ -478,12 +563,49 @@ public partial class LoginPopup : UserControl
             "RegisterVerificationCodeErrorOverlay", "RegisterPasswordErrorOverlay",
             "RegisterConfirmPasswordErrorOverlay",
             "ForgotPasswordEmailErrorOverlay", "ForgotPasswordVerificationCodeErrorOverlay",
-            "ForgotNewPasswordErrorOverlay", "ForgotConfirmNewPasswordErrorOverlay"
+            "ForgotNewPasswordErrorOverlay", "ForgotConfirmNewPasswordErrorOverlay",
+            "ChangeCurrentPasswordErrorOverlay", "ChangeNewPasswordErrorOverlay", "ChangeConfirmPasswordErrorOverlay",
+            "RebindEmailErrorOverlay", "RebindCodeErrorOverlay", "RebindVerifyPasswordErrorOverlay"
         })
         {
             if (FindName(name) is ContentControl overlay)
+            {
                 overlay.Visibility = Visibility.Collapsed;
+                SetInputErrorState(overlay, false);
+            }
         }
+    }
+
+    /// <summary>
+    /// 切换输入框底色状态：错误时 #33C60E0E 填充 + #CCC60E0E 描边，
+    /// 正常时恢复 #33EEEEEE 填充、无描边。
+    /// </summary>
+    private static void SetInputErrorState(DependencyObject input, bool isError)
+    {
+        if (FindInputBorder(input) is not Path border) return;
+
+        border.Fill = isError ? s_inputErrorFill : s_inputNormalFill;
+        border.Stroke = isError ? s_inputErrorStroke : null;
+        border.StrokeThickness = isError ? 1 : 0;
+    }
+
+    /// <summary>向上查找输入框的切角背景 Path（输入区域 Grid 的第一个 Path 子元素）。</summary>
+    private static Path? FindInputBorder(DependencyObject start)
+    {
+        DependencyObject? node = start;
+        while (node != null)
+        {
+            if (node is Panel panel)
+            {
+                foreach (var child in panel.Children)
+                {
+                    if (child is Path path)
+                        return path;
+                }
+            }
+            node = VisualTreeHelper.GetParent(node);
+        }
+        return null;
     }
 
     /// <summary>判断某文本框当前是否显示错误提示（错误显示中不恢复占位水印，避免重叠）。</summary>
@@ -495,6 +617,8 @@ public partial class LoginPopup : UserControl
             "RegisterEmailTextBox" => "RegisterEmailErrorOverlay",
             "RegisterUsernameTextBox" => "RegisterUsernameErrorOverlay",
             "RegisterVerificationCodeTextBox" => "RegisterVerificationCodeErrorOverlay",
+            "RebindEmailTextBox" => "RebindEmailErrorOverlay",
+            "RebindCodeTextBox" => "RebindCodeErrorOverlay",
             "ForgotPasswordEmailTextBox" => "ForgotPasswordEmailErrorOverlay",
             "ForgotPasswordVerificationCodeTextBox" => "ForgotPasswordVerificationCodeErrorOverlay",
             _ => null
@@ -571,6 +695,12 @@ public partial class LoginPopup : UserControl
             ShowTextError(LoginEmailTextBox, LoginEmailErrorOverlay, LocalizationService.Instance["Login.EmailRequired"]);
             return;
         }
+        // 密码登录仅支持邮箱（传用户名会返回 AUTH_INVALID_CREDENTIALS）→ 本地先校验邮箱格式
+        if (!IsValidEmail(email))
+        {
+            ShowTextError(LoginEmailTextBox, LoginEmailErrorOverlay, LocalizationService.Instance["Login.InvalidEmailFormat"]);
+            return;
+        }
         // 再检查密码是否为空 → "密码不能为空"
         if (password.Length == 0)
         {
@@ -599,8 +729,14 @@ public partial class LoginPopup : UserControl
         }
         else
         {
-            Debug.WriteLine($"[LoginPopup] 登录失败: {result.ErrorMessage}");
-            // 登录失败：清空密码并显示"邮箱或密码不正确"
+            Debug.WriteLine($"[LoginPopup] 登录失败: {result.ErrorCode} / {result.ErrorMessage}");
+            // 账号未激活 → 提示先完成注册激活
+            if (result.ErrorCode == "AUTH_USER_NOT_ACTIVATED")
+            {
+                ShowTextError(LoginEmailTextBox, LoginEmailErrorOverlay, LocalizationService.Instance["Login.AccountNotActivated"]);
+                return;
+            }
+            // 登录失败（AUTH_INVALID_CREDENTIALS 等）：清空密码并显示"邮箱或密码不正确"
             ShowPasswordError(LoginPasswordBox, LoginPasswordPlaceholder, LoginPasswordEyeBtn,
                 LoginPasswordErrorOverlay, LocalizationService.Instance["Login.InvalidCredentials"], "overlay_LoginPassword");
         }
@@ -617,12 +753,25 @@ public partial class LoginPopup : UserControl
             return;
 
         var email = GetActualText(RegisterEmailTextBox, "Login.EmailPlaceholder");
+        // 用户名以提交时的当前值为准（支持取码后改名）
+        var username = GetActualText(RegisterUsernameTextBox, "Login.UsernamePlaceholder");
         var code = GetActualText(RegisterVerificationCodeTextBox, "Settings.VerificationCodePlaceholder");
+        var password = RegisterPasswordBox.Password;
 
         // 兜底：邮箱为空（正常流程在获取验证码时已校验，此处只为接口能正常调用）
         if (string.IsNullOrWhiteSpace(email))
         {
             ShowTextError(RegisterEmailTextBox, RegisterEmailErrorOverlay, LocalizationService.Instance["Login.EmailRequired"]);
+            return;
+        }
+        if (!IsValidEmail(email))
+        {
+            ShowTextError(RegisterEmailTextBox, RegisterEmailErrorOverlay, LocalizationService.Instance["Login.InvalidEmailFormat"]);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(username) || username.Length < 2 || username.Length > 20)
+        {
+            ShowTextError(RegisterUsernameTextBox, RegisterUsernameErrorOverlay, LocalizationService.Instance["Login.InvalidUsernameLength"]);
             return;
         }
         // 验证码为空 → "当前验证码错误"
@@ -631,18 +780,58 @@ public partial class LoginPopup : UserControl
             ShowTextError(RegisterVerificationCodeTextBox, RegisterVerificationCodeErrorOverlay, LocalizationService.Instance["Login.InvalidCode"]);
             return;
         }
+        // 新流程密码随注册按钮提交 → 本地先校验长度与一致性
+        if (password.Length < 8)
+        {
+            ShowPasswordError(RegisterPasswordBox, RegisterPasswordPlaceholder, RegisterPasswordEyeBtn,
+                RegisterPasswordErrorOverlay, LocalizationService.Instance["Login.PasswordTooShort"], "overlay_RegisterPassword");
+            return;
+        }
+        if (RegisterConfirmPasswordBox.Password != password)
+        {
+            ShowPasswordError(RegisterConfirmPasswordBox, RegisterConfirmPasswordPlaceholder, RegisterConfirmPasswordEyeBtn,
+                RegisterConfirmPasswordErrorOverlay, LocalizationService.Instance["Login.PasswordMismatch"], "overlay_RegisterConfirmPassword");
+            return;
+        }
 
-        var verifyResult = await App.UserApi.VerifyOtpAsync(email, code);
+        // 激活账号：携带密码与最终用户名（验证码在密码校验失败时不会作废，可修正后重试）
+        var verifyResult = await App.UserApi.VerifyOtpAsync(email, code, password, username);
         if (verifyResult.IsSuccess)
         {
             // 注册成功：不弹提示，直接完成登录并隐藏弹窗
             SwitchToLoginPanel();
             LoginSuccessful();
+            return;
         }
-        else
+
+        switch (verifyResult.ErrorCode)
         {
-            // 验证码错误 → "当前验证码错误"
-            ShowTextError(RegisterVerificationCodeTextBox, RegisterVerificationCodeErrorOverlay, LocalizationService.Instance["Login.InvalidCode"]);
+            case "VALIDATION_FIELD_MISSING":
+                // details.fields 含 password = 服务端要求补密码
+                ShowPasswordError(RegisterPasswordBox, RegisterPasswordPlaceholder, RegisterPasswordEyeBtn,
+                    RegisterPasswordErrorOverlay, LocalizationService.Instance["Login.PasswordRequired"], "overlay_RegisterPassword");
+                return;
+            case "VALIDATION_PASSWORD_LENGTH":
+                ShowPasswordError(RegisterPasswordBox, RegisterPasswordPlaceholder, RegisterPasswordEyeBtn,
+                    RegisterPasswordErrorOverlay, LocalizationService.Instance["Login.PasswordTooShort"], "overlay_RegisterPassword");
+                return;
+            case "VALIDATION_USERNAME_LENGTH":
+            case "VALIDATION_USERNAME_FORMAT":
+                ShowTextError(RegisterUsernameTextBox, RegisterUsernameErrorOverlay, verifyResult.ErrorMessage
+                    ?? LocalizationService.Instance["Login.InvalidUsernameFormat"]);
+                return;
+            case "AUTH_EMAIL_TAKEN":
+                ShowTextError(RegisterEmailTextBox, RegisterEmailErrorOverlay, LocalizationService.Instance["Login.EmailTaken"]);
+                return;
+            case "OTP_INVALID":
+            case "OTP_EXPIRED":
+            case "OTP_MAX_ATTEMPTS":
+                ShowTextError(RegisterVerificationCodeTextBox, RegisterVerificationCodeErrorOverlay,
+                    LocalizationService.Instance["Login.InvalidCode"]);
+                return;
+            default:
+                MessageBox.Show(verifyResult.ErrorMessage ?? "Registration failed", "Register", MessageBoxButton.OK);
+                return;
         }
     }
 
@@ -679,7 +868,30 @@ public partial class LoginPopup : UserControl
         return tb.Text == placeholder ? "" : tb.Text;
     }
 
-    private void TermsLink_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e) { }
+    private void TermsLink_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        ShowAgreementDialog(showPrivacy: false);
+    }
+
+    private void ShowAgreementDialog(bool showPrivacy)
+    {
+        var dialog = new AgreementDialogWindow(showPrivacy);
+        var owner = Window.GetWindow(this);
+        if (owner != null) dialog.Owner = owner;
+
+        // 只隐藏登录弹窗主体，保留登录页的半透明遮罩，避免协议弹窗出现前背景闪烁
+        var bodyWasVisible = PopupBody.Visibility == Visibility.Visible;
+        PopupBody.Visibility = Visibility.Collapsed;
+        try
+        {
+            dialog.ShowDialog();
+        }
+        finally
+        {
+            if (bodyWasVisible) PopupBody.Visibility = Visibility.Visible;
+        }
+    }
 
     /// <summary>
     /// 启动"获取验证码"按钮倒计时：禁用按钮、半透明，每秒更新剩余秒数；
@@ -725,7 +937,6 @@ public partial class LoginPopup : UserControl
         ClearAllErrors();
         var email = GetActualText(RegisterEmailTextBox, "Login.EmailPlaceholder");
         var username = GetActualText(RegisterUsernameTextBox, "Login.UsernamePlaceholder");
-        var password = RegisterPasswordBox.Password;
 
         // 邮箱为空 → "邮箱不能为空"
         if (string.IsNullOrWhiteSpace(email))
@@ -745,23 +956,8 @@ public partial class LoginPopup : UserControl
             ShowTextError(RegisterUsernameTextBox, RegisterUsernameErrorOverlay, LocalizationService.Instance["Login.InvalidUsernameLength"]);
             return;
         }
-        // 密码长度至少 8 位 → "请输入至少 8 位的密码"
-        if (password.Length < 8)
-        {
-            ShowPasswordError(RegisterPasswordBox, RegisterPasswordPlaceholder, RegisterPasswordEyeBtn,
-                RegisterPasswordErrorOverlay, LocalizationService.Instance["Login.PasswordTooShort"], "overlay_RegisterPassword");
-            return;
-        }
-        // 确认密码与密码一致 → "两次输入的密码不一致"
-        if (RegisterConfirmPasswordBox.Password != password)
-        {
-            ShowPasswordError(RegisterConfirmPasswordBox, RegisterConfirmPasswordPlaceholder, RegisterConfirmPasswordEyeBtn,
-                RegisterConfirmPasswordErrorOverlay, LocalizationService.Instance["Login.PasswordMismatch"], "overlay_RegisterConfirmPassword");
-            return;
-        }
-
-        // POST /api/auth/local/register-otp：创建未激活账号，同时向邮箱发送 6 位验证码
-        var result = await App.UserApi.RegisterOtpAsync(email, username, password);
+        // POST /api/auth/local/register-otp：创建未激活账号并发送验证码（此时不传密码，密码随注册按钮提交）
+        var result = await App.UserApi.RegisterOtpAsync(email, username);
         if (result.IsSuccess)
         {
             // 发送成功 → 进入 60 秒冷却，按钮倒计时防重复点击
@@ -770,23 +966,10 @@ public partial class LoginPopup : UserControl
             return;
         }
 
-        // 服务端校验密码长度失败（密码为空或不足 8 位）→ 内联提示到密码框
-        if (result.ErrorCode == "VALIDATION_PASSWORD_LENGTH")
-        {
-            ShowPasswordError(RegisterPasswordBox, RegisterPasswordPlaceholder, RegisterPasswordEyeBtn,
-                RegisterPasswordErrorOverlay, LocalizationService.Instance["Login.PasswordTooShort"], "overlay_RegisterPassword");
-            return;
-        }
         // 邮箱已被注册 → "该邮箱已被注册"
         if (result.ErrorCode == "AUTH_EMAIL_TAKEN")
         {
             ShowTextError(RegisterEmailTextBox, RegisterEmailErrorOverlay, LocalizationService.Instance["Login.EmailTaken"]);
-            return;
-        }
-        // 用户名已被占用 → "该用户名已被占用"
-        if (result.ErrorCode == "AUTH_USERNAME_TAKEN")
-        {
-            ShowTextError(RegisterUsernameTextBox, RegisterUsernameErrorOverlay, LocalizationService.Instance["Login.UsernameTaken"]);
             return;
         }
 
@@ -1061,5 +1244,376 @@ public partial class LoginPopup : UserControl
         MessageBox.Show(result.ErrorMessage ?? "Password reset failed", "Reset Password", MessageBoxButton.OK);
     }
 
-    private void PrivacyLink_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e) { }
+    // ════════════════════════════════════════════════════════════════
+    // 修改密码
+    // ════════════════════════════════════════════════════════════════
+
+    /// <summary>根据密码框定位对应的占位水印。</summary>
+    private TextBlock? GetChangePasswordPlaceholder(object sender) => sender switch
+    {
+        PasswordBox pb when ReferenceEquals(pb, ChangeCurrentPasswordBox) => ChangeCurrentPasswordPlaceholder,
+        PasswordBox pb when ReferenceEquals(pb, ChangeNewPasswordBox) => ChangeNewPasswordPlaceholder,
+        PasswordBox pb when ReferenceEquals(pb, ChangeConfirmPasswordBox) => ChangeConfirmPasswordPlaceholder,
+        _ => null
+    };
+
+    private void ChangePasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        var pb = (PasswordBox)sender;
+        var placeholder = GetChangePasswordPlaceholder(pb);
+        if (placeholder == null) return;
+        placeholder.Visibility = string.IsNullOrEmpty(pb.Password) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ChangePasswordBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        GetChangePasswordPlaceholder(sender)?.SetCurrentValue(VisibilityProperty, Visibility.Collapsed);
+    }
+
+    private void ChangePasswordBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is not PasswordBox pb) return;
+        var placeholder = GetChangePasswordPlaceholder(pb);
+        if (placeholder == null) return;
+        placeholder.Visibility = string.IsNullOrEmpty(pb.Password) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>清除指定密码框内容（Tag 定位：ChangeCurrentPassword / ChangeNewPassword / ChangeConfirmPassword）。</summary>
+    private void ClearChangePassword_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string tag) return;
+        var (pb, placeholder, eyeBtn, overlayTag) = tag switch
+        {
+            "ChangeCurrentPassword" => (ChangeCurrentPasswordBox, ChangeCurrentPasswordPlaceholder, ChangeCurrentPasswordEyeBtn, "overlay_ChangeCurrentPassword"),
+            "ChangeNewPassword" => (ChangeNewPasswordBox, ChangeNewPasswordPlaceholder, ChangeNewPasswordEyeBtn, "overlay_ChangeNewPassword"),
+            "ChangeConfirmPassword" => (ChangeConfirmPasswordBox, ChangeConfirmPasswordPlaceholder, ChangeConfirmPasswordEyeBtn, "overlay_ChangeConfirmPassword"),
+            _ => (null, null, null, string.Empty)
+        };
+        if (pb == null) return;
+        pb.Password = string.Empty;
+        pb.Visibility = Visibility.Visible;
+        pb.Focus();
+        RemoveOverlayTextBox(pb, overlayTag);
+        if (eyeBtn != null) ResetEyeIcon(eyeBtn);
+        if (placeholder != null) placeholder.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>切换密码可见性（Tag 定位对应密码框）。</summary>
+    private void ToggleChangePasswordVisibility_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string tag) return;
+        switch (tag)
+        {
+            case "ChangeCurrentPassword":
+                TogglePasswordVisibilityInner(ChangeCurrentPasswordEyeBtn, ChangeCurrentPasswordBox, ChangeCurrentPasswordPlaceholder, "overlay_ChangeCurrentPassword");
+                break;
+            case "ChangeNewPassword":
+                TogglePasswordVisibilityInner(ChangeNewPasswordEyeBtn, ChangeNewPasswordBox, ChangeNewPasswordPlaceholder, "overlay_ChangeNewPassword");
+                break;
+            case "ChangeConfirmPassword":
+                TogglePasswordVisibilityInner(ChangeConfirmPasswordEyeBtn, ChangeConfirmPasswordBox, ChangeConfirmPasswordPlaceholder, "overlay_ChangeConfirmPassword");
+                break;
+        }
+    }
+
+    /// <summary>
+    /// 提交修改密码：校验后调用 ChangePasswordAsync；
+    /// 成功切换到"密码修改成功"页，失败按错误码在对应输入框显示提示。
+    /// </summary>
+    private async void ChangePasswordConfirm_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.UserApi == null || !App.UserApi.IsLoggedIn) return;
+        ClearAllErrors();
+
+        var cur = ChangeCurrentPasswordBox.Password;
+        var nw = ChangeNewPasswordBox.Password;
+        var cf = ChangeConfirmPasswordBox.Password;
+
+        if (string.IsNullOrEmpty(cur))
+        {
+            ShowPasswordError(ChangeCurrentPasswordBox, ChangeCurrentPasswordPlaceholder, ChangeCurrentPasswordEyeBtn,
+                ChangeCurrentPasswordErrorOverlay, LocalizationService.Instance["Login.PasswordRequired"], "overlay_ChangeCurrentPassword");
+            return;
+        }
+        if (nw.Length < 8)
+        {
+            ShowPasswordError(ChangeNewPasswordBox, ChangeNewPasswordPlaceholder, ChangeNewPasswordEyeBtn,
+                ChangeNewPasswordErrorOverlay, LocalizationService.Instance["Login.PasswordTooShort"], "overlay_ChangeNewPassword");
+            return;
+        }
+        if (cf != nw)
+        {
+            ShowPasswordError(ChangeConfirmPasswordBox, ChangeConfirmPasswordPlaceholder, ChangeConfirmPasswordEyeBtn,
+                ChangeConfirmPasswordErrorOverlay, LocalizationService.Instance["Login.PasswordMismatch"], "overlay_ChangeConfirmPassword");
+            return;
+        }
+
+        var result = await App.UserApi.ChangePasswordAsync(cur, nw, cf);
+        if (result.IsSuccess)
+        {
+            ResetChangePasswordInputs();
+            SwitchToChangePasswordSuccessPanel();
+            return;
+        }
+
+        switch (result.ErrorCode)
+        {
+            case "AUTH_WRONG_PASSWORD":
+                ShowPasswordError(ChangeCurrentPasswordBox, ChangeCurrentPasswordPlaceholder, ChangeCurrentPasswordEyeBtn,
+                    ChangeCurrentPasswordErrorOverlay, LocalizationService.Instance["Settings.ErrorCurrentPassword"], "overlay_ChangeCurrentPassword");
+                return;
+            case "VALIDATION_PASSWORD_LENGTH":
+                ShowPasswordError(ChangeNewPasswordBox, ChangeNewPasswordPlaceholder, ChangeNewPasswordEyeBtn,
+                    ChangeNewPasswordErrorOverlay, LocalizationService.Instance["Login.PasswordTooShort"], "overlay_ChangeNewPassword");
+                return;
+            case "VALIDATION_PASSWORD_MISMATCH":
+                ShowPasswordError(ChangeConfirmPasswordBox, ChangeConfirmPasswordPlaceholder, ChangeConfirmPasswordEyeBtn,
+                    ChangeConfirmPasswordErrorOverlay, LocalizationService.Instance["Login.PasswordMismatch"], "overlay_ChangeConfirmPassword");
+                return;
+            case "VALIDATION_PASSWORD_SAME":
+                ShowPasswordError(ChangeNewPasswordBox, ChangeNewPasswordPlaceholder, ChangeNewPasswordEyeBtn,
+                    ChangeNewPasswordErrorOverlay, LocalizationService.Instance["Login.PasswordSame"], "overlay_ChangeNewPassword");
+                return;
+            default:
+                MessageBox.Show(result.ErrorMessage ?? "Password change failed", "Change Password", MessageBoxButton.OK);
+                return;
+        }
+    }
+
+    /// <summary>切换到「密码修改成功」页。</summary>
+    private void SwitchToChangePasswordSuccessPanel()
+    {
+        ChangePasswordFormPanel.Visibility = Visibility.Collapsed;
+        ChangePasswordSuccessPanel.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>成功页「返回」：直接关闭弹窗（不回到登录表单）。</summary>
+    private void ChangePasswordSuccessBack_Click(object sender, RoutedEventArgs e) => Hide();
+
+    /// <summary>修改密码 / 邮箱换绑表单的「返回」：关闭弹窗。</summary>
+    private void ChangePasswordBack_Click(object sender, RoutedEventArgs e) => Hide();
+
+    // ════════════════════════════════════════════════════════════════
+    // 邮箱换绑
+    // ════════════════════════════════════════════════════════════════
+
+    // ── Step 1：验证账户 ──────────────────────────────────────────
+
+    private void RebindVerifyPasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        RebindVerifyPasswordPlaceholder.Visibility = string.IsNullOrEmpty(RebindVerifyPasswordBox.Password)
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RebindVerifyPasswordBox_GotFocus(object sender, RoutedEventArgs e)
+        => RebindVerifyPasswordPlaceholder.Visibility = Visibility.Collapsed;
+
+    private void RebindVerifyPasswordBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(RebindVerifyPasswordBox.Password))
+            RebindVerifyPasswordPlaceholder.Visibility = Visibility.Visible;
+    }
+
+    private void ClearRebindVerifyPassword_Click(object sender, RoutedEventArgs e)
+    {
+        RebindVerifyPasswordBox.Password = string.Empty;
+        RebindVerifyPasswordBox.Visibility = Visibility.Visible;
+        RebindVerifyPasswordBox.Focus();
+        RemoveOverlayTextBox(RebindVerifyPasswordBox, "overlay_RebindVerifyPassword");
+        ResetEyeIcon(RebindVerifyPasswordEyeBtn);
+        RebindVerifyPasswordPlaceholder.Visibility = Visibility.Collapsed;
+    }
+
+    private void ToggleRebindVerifyPasswordVisibility_Click(object sender, RoutedEventArgs e)
+    {
+        TogglePasswordVisibilityInner(RebindVerifyPasswordEyeBtn, RebindVerifyPasswordBox, RebindVerifyPasswordPlaceholder, "overlay_RebindVerifyPassword");
+    }
+
+    /// <summary>
+    /// Step 1「继续」：调用 ① verify-password 校验当前密码。
+    /// 密码错误留在本屏提示；通过后记住密码并进入第二屏（第二屏发码时服务端会再次强制校验）。
+    /// </summary>
+    private async void RebindEmailVerifyContinue_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.UserApi == null || !App.UserApi.IsLoggedIn) return;
+        ClearAllErrors();
+
+        var password = RebindVerifyPasswordBox.Password;
+        if (string.IsNullOrEmpty(password))
+        {
+            ShowPasswordError(RebindVerifyPasswordBox, RebindVerifyPasswordPlaceholder, RebindVerifyPasswordEyeBtn,
+                RebindVerifyPasswordErrorOverlay, LocalizationService.Instance["Login.PasswordRequired"], "overlay_RebindVerifyPassword");
+            return;
+        }
+
+        var result = await App.UserApi.VerifyEmailChangePasswordAsync(password);
+        if (result.IsSuccess)
+        {
+            _rebindPassword = password;
+            RebindEmailVerifyPanel.Visibility = Visibility.Collapsed;
+            RebindEmailStep2Panel.Visibility = Visibility.Visible;
+            return;
+        }
+
+        if (result.ErrorCode == "AUTH_WRONG_PASSWORD")
+        {
+            ShowPasswordError(RebindVerifyPasswordBox, RebindVerifyPasswordPlaceholder, RebindVerifyPasswordEyeBtn,
+                RebindVerifyPasswordErrorOverlay, LocalizationService.Instance["Settings.ErrorCurrentPassword"], "overlay_RebindVerifyPassword");
+            return;
+        }
+
+        MessageBox.Show(result.ErrorMessage ?? "Verification failed", "Rebind Email", MessageBoxButton.OK);
+    }
+
+    // ── Step 2：更换绑定邮箱 ──────────────────────────────────────
+
+    private void RebindEmailInput_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is not TextBox tb) return;
+        tb.Foreground = new SolidColorBrush(Color.FromRgb(0xEE, 0xEE, 0xEE));
+        if (ReferenceEquals(tb, RebindEmailTextBox) && tb.Text == LocalizationService.Instance["Login.NewEmailPlaceholder"])
+        {
+            tb.Text = string.Empty;
+        }
+        else if (ReferenceEquals(tb, RebindCodeTextBox) && tb.Text == LocalizationService.Instance["Settings.VerificationCodePlaceholder"])
+        {
+            tb.Text = string.Empty;
+        }
+    }
+
+    private void RebindEmailInput_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is not TextBox tb) return;
+        if (!string.IsNullOrEmpty(tb.Text)) return;
+        tb.Foreground = new SolidColorBrush(Color.FromArgb(0x99, 238, 238, 238));
+        if (ReferenceEquals(tb, RebindEmailTextBox))
+            tb.Text = LocalizationService.Instance["Login.NewEmailPlaceholder"];
+        else if (ReferenceEquals(tb, RebindCodeTextBox))
+            tb.Text = LocalizationService.Instance["Settings.VerificationCodePlaceholder"];
+    }
+
+    private void ClearRebindEmailInput_Click(object sender, RoutedEventArgs e)
+    {
+        RebindEmailTextBox.Text = LocalizationService.Instance["Login.NewEmailPlaceholder"];
+        RebindEmailTextBox.Foreground = new SolidColorBrush(Color.FromArgb(0x99, 238, 238, 238));
+        RebindEmailTextBox.Focus();
+    }
+
+    /// <summary>
+    /// 获取换绑验证码：校验新邮箱后调用 ② send-code（携带第一屏密码，服务端强制校验），
+    /// 成功后 60 秒冷却倒计时；验证码只发往新邮箱。
+    /// </summary>
+    private async void GetRebindCode_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.UserApi == null || !App.UserApi.IsLoggedIn) return;
+        ClearAllErrors();
+
+        var email = GetActualText(RebindEmailTextBox, "Login.NewEmailPlaceholder");
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            ShowTextError(RebindEmailTextBox, RebindEmailErrorOverlay, LocalizationService.Instance["Login.EmailRequired"]);
+            return;
+        }
+        if (!IsValidEmail(email))
+        {
+            ShowTextError(RebindEmailTextBox, RebindEmailErrorOverlay, LocalizationService.Instance["Login.InvalidEmailFormat"]);
+            return;
+        }
+        // 第一屏未完成密码校验 → 回到第一屏（发码必须携带密码）
+        if (string.IsNullOrEmpty(_rebindPassword))
+        {
+            RebindEmailStep2Panel.Visibility = Visibility.Collapsed;
+            RebindEmailVerifyPanel.Visibility = Visibility.Visible;
+            return;
+        }
+
+        var result = await App.UserApi.SendEmailChangeCodeAsync(_rebindPassword, email);
+        if (result.IsSuccess)
+        {
+            StartCodeCountdown(GetRebindCodeButton, "GetRebindCodeText", "Settings.GetVerificationCode",
+                result.RetryAfterSeconds ?? 60);
+            return;
+        }
+
+        switch (result.ErrorCode)
+        {
+            case "AUTH_SAME_EMAIL":
+                ShowTextError(RebindEmailTextBox, RebindEmailErrorOverlay, LocalizationService.Instance["Login.SameEmail"]);
+                return;
+            case "AUTH_EMAIL_TAKEN":
+                ShowTextError(RebindEmailTextBox, RebindEmailErrorOverlay, LocalizationService.Instance["Login.EmailTaken"]);
+                return;
+            case "VALIDATION_EMAIL_FORMAT":
+                ShowTextError(RebindEmailTextBox, RebindEmailErrorOverlay, LocalizationService.Instance["Login.InvalidEmailFormat"]);
+                return;
+            case "VALIDATION_FIELD_MISSING":
+                ShowTextError(RebindEmailTextBox, RebindEmailErrorOverlay, LocalizationService.Instance["Login.EmailRequired"]);
+                return;
+            case "AUTH_WRONG_PASSWORD":
+                // 密码已失效 → 回到第一屏重新验证
+                _rebindPassword = null;
+                RebindEmailStep2Panel.Visibility = Visibility.Collapsed;
+                RebindEmailVerifyPanel.Visibility = Visibility.Visible;
+                ShowPasswordError(RebindVerifyPasswordBox, RebindVerifyPasswordPlaceholder, RebindVerifyPasswordEyeBtn,
+                    RebindVerifyPasswordErrorOverlay, LocalizationService.Instance["Settings.ErrorCurrentPassword"], "overlay_RebindVerifyPassword");
+                return;
+            default:
+                // 冷却 / 限流 → 用 retry_after 做按钮倒计时，再展示服务端文案
+                var cooldownSeconds = result.RetryAfterSeconds ?? (result.ErrorCode == "OTP_COOLDOWN" ? 60 : (int?)null);
+                if (cooldownSeconds.HasValue)
+                {
+                    StartCodeCountdown(GetRebindCodeButton, "GetRebindCodeText", "Settings.GetVerificationCode",
+                        cooldownSeconds.Value);
+                }
+                MessageBox.Show(result.ErrorMessage ?? "Failed to send code", "Rebind Email", MessageBoxButton.OK);
+                return;
+        }
+    }
+
+    /// <summary>
+    /// 确认换绑：只传验证码（绑定目标以服务端 ② 时记录的为准），成功后切换成功页。
+    /// 会话不失效，服务端已就地更新本地 CurrentUser（含新 email）并通知 UI 刷新。
+    /// </summary>
+    private async void RebindEmailConfirm_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.UserApi == null || !App.UserApi.IsLoggedIn) return;
+        ClearAllErrors();
+
+        var code = GetActualText(RebindCodeTextBox, "Settings.VerificationCodePlaceholder");
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            ShowTextError(RebindCodeTextBox, RebindCodeErrorOverlay, LocalizationService.Instance["Login.InvalidCode"]);
+            return;
+        }
+
+        var result = await App.UserApi.ConfirmEmailChangeAsync(code);
+        if (result.IsSuccess)
+        {
+            _rebindPassword = null;
+            RebindEmailStep2Panel.Visibility = Visibility.Collapsed;
+            RebindEmailSuccessPanel.Visibility = Visibility.Visible;
+            return;
+        }
+
+        switch (result.ErrorCode)
+        {
+            case "OTP_INVALID":
+            case "OTP_EXPIRED":
+            case "OTP_MAX_ATTEMPTS":
+                ShowTextError(RebindCodeTextBox, RebindCodeErrorOverlay, LocalizationService.Instance["Login.InvalidCode"]);
+                return;
+            case "AUTH_EMAIL_TAKEN":
+                ShowTextError(RebindEmailTextBox, RebindEmailErrorOverlay, LocalizationService.Instance["Login.EmailTaken"]);
+                return;
+            default:
+                MessageBox.Show(result.ErrorMessage ?? "Failed to change email", "Rebind Email", MessageBoxButton.OK);
+                return;
+        }
+    }
+
+    private void PrivacyLink_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        ShowAgreementDialog(showPrivacy: true);
+    }
 }

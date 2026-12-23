@@ -1,4 +1,6 @@
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 
 namespace HITAPEX.Services;
@@ -46,7 +48,7 @@ public static class TelemetryUdpSettingsService
         { 1692250, 20777 },  // F1 22
         { 2108330, 20777 },  // F1 23
         { 2488620, 20777 },  // F1 24
-        { 3059520, 20777 },  // F1 25
+        { 3059520, 20777 },  // F1 25 / 26
         { 421020,  20777 },  // DiRT 4
         { 690790,  20777 },  // DiRT Rally 2.0
         { 1953520, 20777 },  // WRC Generations
@@ -57,12 +59,22 @@ public static class TelemetryUdpSettingsService
         { 1849250, 26666 },  // EA SPORTS WRC
         { 284160,  30000 },  // BeamNG.drive（OutGauge 协议）
         { 25,      30000 },  // Live for Speed（OutGauge 协议）
+        { 299970,  7576  },  // Project Motor Racing
+        { 1203190, 23123 },  // Wreckfest 2
         { 22,      30000 },  // Richard Burns Rally
     };
 
     /// <summary>获取 SDK 文档定义的默认监听端口；非 UDP 游戏（无默认）返回 0</summary>
     public static ushort GetDefaultListenPort(int gameId)
         => DefaultListenPorts.TryGetValue(gameId, out var port) ? port : (ushort)0;
+
+    public static ushort GetEffectiveListenPort(int gameId)
+    {
+        ushort fallback = GetDefaultListenPort(gameId);
+        if (fallback == 0) return 0;
+        var port = Load(gameId)?.ListenPort ?? 0;
+        return port > 0 ? port : fallback;
+    }
 
     /// <summary>加载全部游戏的 UDP 设置（文件不存在或损坏返回空字典）</summary>
     public static Dictionary<int, GameUdpSettings> LoadAll()
@@ -102,6 +114,7 @@ public static class TelemetryUdpSettingsService
     /// </summary>
     public static bool Apply(int gameId)
     {
+        if (GetDefaultListenPort(gameId) == 0) return false;
         var settings = Load(gameId);
         if (settings == null)
         {
@@ -109,28 +122,33 @@ public static class TelemetryUdpSettingsService
             return TelemetryAPI.SetUDPSettings(gameId, IntPtr.Zero);
         }
 
-        // 启用的转发目标最多取前 8 个（SDK 上限）
-        var targets = settings.ForwardTargets
-            .Where(t => t.Enabled && !string.IsNullOrWhiteSpace(t.Ip) && t.Port > 0)
-            .Take(8)
-            .ToList();
+        return TryBuildSettings(settings, out var sdkSettings) &&
+               TelemetryAPI.SetUDPSettings(gameId, ref sdkSettings);
+    }
 
-        var sdkSettings = new TelemetryAPI.TelemetryUDPSettings
+    internal static bool TryBuildSettings(GameUdpSettings settings, out TelemetryAPI.TelemetryUDPSettings sdkSettings)
+    {
+        sdkSettings = new TelemetryAPI.TelemetryUDPSettings
         {
             listenPort = settings.ListenPort,
-            forwardCount = (uint)targets.Count,
             forwardTargets = new TelemetryAPI.TelemetryForwardTarget[8]
         };
 
-        for (int i = 0; i < targets.Count; i++)
+        foreach (var target in settings.ForwardTargets ?? [])
         {
-            sdkSettings.forwardTargets[i] = new TelemetryAPI.TelemetryForwardTarget
+            if (!target.Enabled) continue;
+            var ip = target.Ip?.Trim();
+            if (sdkSettings.forwardCount == 8 || target.Port == 0 ||
+                !IPAddress.TryParse(ip, out var address) || address.AddressFamily != AddressFamily.InterNetwork ||
+                address.ToString() != ip) return false;
+
+            sdkSettings.forwardTargets[sdkSettings.forwardCount++] = new TelemetryAPI.TelemetryForwardTarget
             {
-                ip = targets[i].Ip,
-                port = targets[i].Port
+                ip = ip,
+                port = target.Port
             };
         }
 
-        return TelemetryAPI.SetUDPSettings(gameId, ref sdkSettings);
+        return true;
     }
 }

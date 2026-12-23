@@ -1,6 +1,8 @@
-using System;
+﻿using System;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Threading;
@@ -47,7 +49,14 @@ public class DeviceItem
 
     // Internal fields for firmware update flow
     public UsbDeviceInfo? UsbDevice { get; set; }
+    /// <summary>主控芯片（面盘/踏板即其主固件）的推荐固件</summary>
     public FirmwareVersionInfo? FirmwareInfo { get; set; }
+    /// <summary>基座蓝牙芯片的推荐固件</summary>
+    public FirmwareVersionInfo? BluetoothFirmwareInfo { get; set; }
+    /// <summary>本次是否需要更新主控芯片</summary>
+    public bool HasMainControllerUpdate { get; set; }
+    /// <summary>本次是否需要更新蓝牙芯片</summary>
+    public bool HasBluetoothUpdate { get; set; }
     public byte[]? FirmwareData { get; set; }
     public int DeviceIndex { get; set; }
 }
@@ -70,9 +79,11 @@ public partial class SettingsUserControl : UserControl
     private int _updateProgress;
     private bool _isFirmwareChecking;
     private bool _isFirmwareUpdating;
-    private CancellationTokenSource? _updateCts;
+    private CancellationTokenSource? _updateCts;          // 软件更新专用
+    private CancellationTokenSource? _firmwareUpdateCts;  // 固件更新专用
     private bool _hasCheckedFirmware;
-    private List<FirmwareVersionInfo> _cachedFirmwareList = new();
+    /// <summary>按 "VID:PID" 缓存的推荐固件查询结果，避免同一轮检查重复请求</summary>
+    private readonly Dictionary<string, FirmwareQueryResult> _firmwareQueries = new();
     private ClientInstallerInfo? _latestInstaller;
     private string? _installerPath;
     public ObservableCollection<DeviceItem> DeviceList { get; set; }
@@ -86,8 +97,6 @@ public partial class SettingsUserControl : UserControl
         InitializeComponent();
         SetupKeyboardNavigation();
         InitializeDeviceList();
-        SetupPlaceholderBehavior();
-        UpdateConfirmButtonWidths();
         LocalizationService.Instance.PropertyChanged += OnLocalizationChanged;
 
         // 监听登录状态变化
@@ -105,76 +114,6 @@ public partial class SettingsUserControl : UserControl
     }
 
     /// <summary>
-    /// 根据当前语言设置确认/取消按钮的固定宽度。中文 122，英文 146。
-    /// </summary>
-    private void UpdateConfirmButtonWidths()
-    {
-        var lang = LocalizationService.Instance.CurrentLanguage;
-        double width = lang == "zh-CN" ? 122 : 146;
-
-        ConfirmUsernameBtn.Width = width;
-        CancelUsernameBtn.Width = width;
-        ConfirmPasswordBtn.Width = width;
-        CancelPasswordBtn.Width = width;
-        //ConfirmEmailBtn.Width = width;
-        //CancelEmailBtn.Width = width;
-        ConfirmLogoutBtn.Width = width;
-        CancelLogoutBtn.Width = width;
-    }
-
-    /// <summary>
-    /// 为 TextBox 和 PasswordBox 设置 placeholder 行为：
-    /// 有内容时隐藏占位文本，无内容时显示占位文本。
-    /// </summary>
-    private void SetupPlaceholderBehavior()
-    {
-        // TextBox（用户名）采用独立占位 TextBlock 覆盖层，随 {lex:Loc} 绑定自动切换语言，
-        // 且不会把占位文本写入输入框内容。
-        SetupTextBoxPlaceholder(NewUsernameTextBox, NewUsernamePlaceholder);
-
-        // PasswordBox placeholder pairs
-        SetupPasswordBoxPlaceholder(CurrentPasswordBox, CurrentPasswordPlaceholder);
-        SetupPasswordBoxPlaceholder(NewPasswordBox, NewPasswordPlaceholder);
-        SetupPasswordBoxPlaceholder(ConfirmNewPasswordBox, ConfirmNewPasswordPlaceholder);
-    }
-
-    /// <summary>
-    /// 为 TextBox 设置占位覆盖层：有内容时隐藏占位文本，无内容时显示。
-    /// 占位文本由 <see cref="TextBlock"/> 承载（{lex:Loc} 绑定），语言切换自动更新，
-    /// 且不会出现在输入框真实的 EnteredValue 中。
-    /// </summary>
-    internal static void SetupTextBoxPlaceholder(TextBox textBox, TextBlock placeholder)
-    {
-        // 聚焦即隐藏水印，失焦且为空时显示（与点击输入框后水印消失的预期一致）；
-        // 输入文本后始终隐藏。
-        textBox.GotFocus += (_, _) => placeholder.Visibility = Visibility.Collapsed;
-        textBox.LostFocus += (_, _) =>
-            placeholder.Visibility = string.IsNullOrEmpty(textBox.Text)
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-        textBox.TextChanged += (_, _) =>
-            placeholder.Visibility = (textBox.IsKeyboardFocused || !string.IsNullOrEmpty(textBox.Text))
-                ? Visibility.Collapsed
-                : Visibility.Visible;
-    }
-
-    private static void SetupPasswordBoxPlaceholder(PasswordBox passwordBox, TextBlock placeholder)
-    {
-        passwordBox.PasswordChanged += (s, e) =>
-        {
-            placeholder.Visibility = string.IsNullOrEmpty(passwordBox.Password)
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-        };
-        passwordBox.GotFocus += (s, e) => placeholder.Visibility = Visibility.Collapsed;
-        passwordBox.LostFocus += (s, e) =>
-        {
-            if (string.IsNullOrEmpty(passwordBox.Password))
-                placeholder.Visibility = Visibility.Visible;
-        };
-    }
-
-    /// <summary>
     /// 语言切换时清空缓存数据并重置更新状态，确保下次检查时获取正确语言的日志。
     /// </summary>
     private void OnLocalizationChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -182,7 +121,7 @@ public partial class SettingsUserControl : UserControl
         // 语言切换时清空所有与语言相关的缓存数据
         _latestInstaller = null;
         _installerPath = null;
-        _cachedFirmwareList.Clear();
+        _firmwareQueries.Clear();
         _isNewVersionDetected = false;
         _isDownloaded = false;
         _isUpdating = false;
@@ -196,12 +135,11 @@ public partial class SettingsUserControl : UserControl
             UpdateProgress(100, false);
             UpdateLastCheckTimeDisplay();
             UpdateFirmwareLastCheckTimeDisplay();
-            UpdateConfirmButtonWidths();
 
             // 如果之前已检查过固件，重新构建列表以显示正确语言的标签
             if (_hasCheckedFirmware)
             {
-                _ = Dispatcher.BeginInvoke(new Func<Task>(CheckFirmwareUpdatesAsync),
+                _ = Dispatcher.BeginInvoke(new Func<Task>(() => CheckFirmwareUpdatesAsync()),
                     System.Windows.Threading.DispatcherPriority.Background);
             }
         }
@@ -225,14 +163,15 @@ public partial class SettingsUserControl : UserControl
     /// </summary>
     private void ShowUpdateDialog(DeviceItem device)
     {
-        if (device == null || device.FirmwareInfo == null) return;
-        if (device.Status == LocalizationService.Instance["Firmware.AlreadyLatest"]) return;
+        if (device == null) return;
+        if (device.FirmwareInfo == null && device.BluetoothFirmwareInfo == null) return;
+        if (!device.HasMainControllerUpdate && !device.HasBluetoothUpdate) return;
 
         var parentWindow = Window.GetWindow(this);
         if (parentWindow is MainWindow mainWindow)
         {
             var dialog = mainWindow.GlobalDialog;
-            var deviceName = device.FirmwareInfo?.DeviceName ?? device.Model;
+            var deviceName = device.FirmwareInfo?.DeviceName ?? device.BluetoothFirmwareInfo?.DeviceName ?? device.Model;
             dialog.Title = string.Format(LocalizationService.Instance["Firmware.UpdatePrompt"], deviceName);
             dialog.ClearButtons();
 
@@ -290,28 +229,29 @@ public partial class SettingsUserControl : UserControl
     ///   1. 构建进度对话框 UI（标题、进度条、警告文本，全部以代码动态创建）
     ///   2. 下载固件（占整体进度的前 20%）
     ///   3. 通过 FirmwareUpdater 刷写固件（20%-100%）
-    ///   4. 完成后等待设备以正常模式重新连接（最多 15 秒），并刷新设备列表
+    ///   4. 更新完成后延迟最多 15 秒刷新设备列表，避免刷新到复位中的设备
     /// 参数 fromBatch 为 true 时表示批量更新中某一步，不在此方法内设置/清除全局锁。
     /// </summary>
     private async Task StartDeviceUpdateInternalAsync(DeviceItem device, bool fromBatch)
     {
-        if (device?.UsbDevice == null || device.FirmwareInfo == null) return;
+        if (device?.UsbDevice == null) return;
+        if (!device.HasMainControllerUpdate && !device.HasBluetoothUpdate) return;
         if (!fromBatch && _isFirmwareUpdating) return;
+
+        var parentWindow = Window.GetWindow(this);
+        if (parentWindow is not MainWindow mainWindow) return;
 
         if (!fromBatch)
         {
             _isFirmwareUpdating = true;
-            _updateCts = new CancellationTokenSource();
+            _firmwareUpdateCts = new CancellationTokenSource();
         }
 
         var usbDevice = device.UsbDevice;
         var firmwareInfo = device.FirmwareInfo;
-        var deviceName = device.Model ?? firmwareInfo.DeviceName ?? LocalizationService.Instance["Settings.Device"];
+        var deviceName = device.Model ?? firmwareInfo?.DeviceName ?? LocalizationService.Instance["Settings.Device"];
 
         device.Status = LocalizationService.Instance["Firmware.Updating"];
-
-        var parentWindow = Window.GetWindow(this);
-        if (parentWindow is not MainWindow mainWindow) return;
 
         // Build the progress dialog UI (保持原始样式)
         var progressDialog = mainWindow.GlobalDialog;
@@ -568,7 +508,7 @@ public partial class SettingsUserControl : UserControl
         {
             Debug.WriteLine($"[FirmwareUI] 开始更新 {deviceName}...");
 
-            // Download is first 20% of overall progress
+            // 下载固件文件，占整体进度的前 20%（多文件时按文件均分）
             void SetProgress(int pct)
             {
                 percentText.Text = $"{pct}%";
@@ -578,27 +518,109 @@ public partial class SettingsUserControl : UserControl
 
             SetProgress(0);
 
-            var downloadProgress = new Progress<int>(p =>
+            var firmwareApi = App.FirmwareApi;
+            if (firmwareApi == null)
             {
-                Dispatcher.Invoke(() => SetProgress(p * 20 / 100));
-            });
-
-            byte[]? firmwareData = null;
-            if (firmwareInfo.UpdateFile?.Url != null && App.FirmwareApi != null)
-            {
-                firmwareData = await App.FirmwareApi.DownloadFirmwareAsync(
-                    firmwareInfo.UpdateFile.Url, downloadProgress, _updateCts.Token);
+                progressDialog.Hide();
+                device.Status = LocalizationService.Instance["Firmware.ServiceUnavailable"];
+                return;
             }
 
-            if (firmwareData == null || firmwareData.Length == 0)
+            var updateToken = _firmwareUpdateCts?.Token ?? CancellationToken.None;
+
+            var isBase = DeviceRegistry.GetDeviceType(usbDevice.Vid, usbDevice.Pid) == DeviceType.Base;
+            // 基座已处于主控更新模式时无法读取蓝牙信息包，只能更新主控
+            var baseInUpdateMode = DeviceRegistry.IsUpdateMode(usbDevice.Vid, usbDevice.Pid);
+            FirmwareFileInfo? bluetoothFile = null;
+            FirmwareFileInfo? core1File = null;
+            FirmwareFileInfo? core2File = null;
+            FirmwareFileInfo? singleFile = null;
+            var downloadItems = new List<(string Url, string Label, string Sha256)>();
+
+            // 文件配置不合规时在下载前直接中止，避免把固件刷进错误的芯片；
+            // 对外不暴露配置问题，状态按"无可用更新"处理
+            void FailInvalidConfig(string detail)
             {
-                Debug.WriteLine("[FirmwareUI] 固件下载失败");
+                Debug.WriteLine($"[FirmwareUI] 固件文件配置异常: {detail}");
+                progressDialog.Hide();
+                device.Status = LocalizationService.Instance["Firmware.AlreadyLatest"];
+            }
+
+            if (isBase)
+            {
+                if (device.HasBluetoothUpdate && !baseInUpdateMode && device.BluetoothFirmwareInfo != null)
+                {
+                    if (!device.BluetoothFirmwareInfo.TryGetSingleFile(out bluetoothFile, out var bluetoothError))
+                    {
+                        FailInvalidConfig(bluetoothError);
+                        return;
+                    }
+
+                    downloadItems.Add((bluetoothFile!.Url, "蓝牙芯片", bluetoothFile.Sha256!));
+                }
+
+                if (device.HasMainControllerUpdate && firmwareInfo != null)
+                {
+                    if (!firmwareInfo.TryGetMainControllerFiles(out core1File, out core2File, out var mainError))
+                    {
+                        FailInvalidConfig(mainError);
+                        return;
+                    }
+
+                    downloadItems.Add((core1File!.Url, "主控核心1", core1File.Sha256!));
+                    downloadItems.Add((core2File!.Url, "主控核心2", core2File.Sha256!));
+                }
+            }
+            else if (firmwareInfo != null)
+            {
+                if (!firmwareInfo.TryGetSingleFile(out singleFile, out var singleError))
+                {
+                    FailInvalidConfig(singleError);
+                    return;
+                }
+
+                downloadItems.Add((singleFile!.Url, deviceName, singleFile.Sha256!));
+            }
+
+            var downloaded = new Dictionary<string, byte[]>();
+            for (int i = 0; i < downloadItems.Count; i++)
+            {
+                var index = i;
+                var (url, label, sha256) = downloadItems[i];
+                var startPct = index * 100 / downloadItems.Count;
+                var span = 100 / downloadItems.Count;
+                var downloadProgress = new Progress<int>(p =>
+                    Dispatcher.Invoke(() => SetProgress((startPct + p * span / 100) * 20 / 100)));
+
+                Debug.WriteLine($"[FirmwareUI] 开始下载{label}固件: {url}");
+                var download = await firmwareApi.DownloadFirmwareAsync(
+                    url, sha256, downloadProgress, updateToken);
+
+                if (!download.IsSuccess)
+                {
+                    Debug.WriteLine($"[FirmwareUI] {label}固件下载失败: {download.ErrorMessage}");
+                    progressDialog.Hide();
+                    // 校验不通过时提示重新下载；其余下载失败沿用原提示
+                    device.Status = LocalizationService.Instance[
+                        download.HashMismatch ? "Firmware.VerifyFailed" : "Firmware.DownloadFailed"];
+                    return;
+                }
+
+                downloaded[url] = download.Data!;
+                Debug.WriteLine($"[FirmwareUI] {label}固件下载并校验通过: {download.Data!.Length} 字节");
+            }
+
+            if (downloaded.Count == 0)
+            {
+                Debug.WriteLine("[FirmwareUI] 没有可下载的固件文件");
                 progressDialog.Hide();
                 device.Status = LocalizationService.Instance["Firmware.DownloadFailed"];
                 return;
             }
 
-            Debug.WriteLine($"[FirmwareUI] 固件下载完成: {firmwareData.Length} 字节");
+            byte[]? GetDownloaded(FirmwareFileInfo? file) =>
+                file != null && downloaded.TryGetValue(file.Url, out var data) ? data : null;
+
             SetProgress(20);
 
             // Step 2: Start firmware update via FirmwareUpdateService
@@ -613,7 +635,20 @@ public partial class SettingsUserControl : UserControl
             // Update progress: 20% to 100% mapped from update progress (80% range)
             void OnUpdateProgress(FirmwareUpdateProgress progress)
             {
-                Dispatcher.Invoke(() => SetProgress(20 + progress.ProgressPercent * 80 / 100));
+                Dispatcher.Invoke(() =>
+                {
+                    SetProgress(20 + progress.ProgressPercent * 80 / 100);
+
+                    // 基座多组件刷写时在标题显示当前芯片
+                    if (progress.ComponentCount > 1 && !string.IsNullOrEmpty(progress.ComponentName))
+                    {
+                        var title = string.Format(
+                            LocalizationService.Instance["Firmware.UpdatingDevice"],
+                            $"{deviceName} · {progress.ComponentName}");
+                        titleMain.Text = title;
+                        titleShadow.Text = title;
+                    }
+                });
             }
 
             firmwareUpdater.ProgressChanged += OnUpdateProgress;
@@ -621,8 +656,29 @@ public partial class SettingsUserControl : UserControl
             FirmwareUpdateResult result;
             try
             {
-                result = await firmwareUpdater.UpdateFirmwareAsync(
-                    usbDevice, firmwareInfo, firmwareData, _updateCts.Token);
+                if (isBase)
+                {
+                    // 只把实际下载成功的文件放进更新包，避免出现未刷写却显示新版本
+                    var bluetoothData = GetDownloaded(bluetoothFile);
+                    var core1Data = GetDownloaded(core1File);
+                    var core2Data = GetDownloaded(core2File);
+
+                    var package = new BaseFirmwareUpdatePackage
+                    {
+                        BluetoothData = bluetoothData,
+                        BluetoothVersion = bluetoothData != null ? device.BluetoothFirmwareInfo?.Version : null,
+                        Core1Data = core1Data,
+                        Core2Data = core2Data,
+                        MainControllerVersion = core1Data != null || core2Data != null ? firmwareInfo?.Version : null
+                    };
+
+                    result = await firmwareUpdater.UpdateBaseFirmwareAsync(usbDevice, package, updateToken);
+                }
+                else
+                {
+                    result = await firmwareUpdater.UpdateFirmwareAsync(
+                        usbDevice, firmwareInfo!, GetDownloaded(singleFile)!, updateToken);
+                }
             }
             finally
             {
@@ -636,16 +692,18 @@ public partial class SettingsUserControl : UserControl
 
             if (result.Success)
             {
-                device.CurrentVersion = $"v{result.NewVersion}";
+                device.CurrentVersion = FormatUpdatedVersion(device, result);
                 device.Status = LocalizationService.Instance["Firmware.UpdateComplete"];
                 device.ButtonBackground = disabledBrush;
-                Debug.WriteLine($"[FirmwareUI] {deviceName} 更新成功 -> v{result.NewVersion}");
+                device.HasMainControllerUpdate = false;
+                device.HasBluetoothUpdate = false;
+                Debug.WriteLine($"[FirmwareUI] {deviceName} 更新成功 -> {device.CurrentVersion}");
 
-                // After successful update, wait for the device to reconnect
-                // in normal mode, then refresh the entire device list.
+                // 更新已在设备侧完成，这里仅延迟刷新列表，
+                // 避免在设备复位/重新枚举期间刷新到旧状态或空列表。
                 _ = Task.Run(async () =>
                 {
-                    // Wait for device reconnect (up to 15 seconds)
+                    // 延迟刷新（最多 15 秒）
                     for (int i = 0; i < 15; i++)
                     {
                         await Task.Delay(1000);
@@ -693,10 +751,20 @@ public partial class SettingsUserControl : UserControl
             if (!fromBatch)
             {
                 _isFirmwareUpdating = false;
-                _updateCts?.Dispose();
-                _updateCts = null;
+                _firmwareUpdateCts?.Dispose();
+                _firmwareUpdateCts = null;
             }
         }
+    }
+
+    /// <summary>
+    /// 切换离开设置页（顶栏导航）时退出用户名编辑态，
+    /// 避免返回设置页时仍停留在未保存的编辑界面。
+    /// </summary>
+    private void SettingsUserControl_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (UsernameEditBox.Visibility == Visibility.Visible)
+            ExitUsernameEditMode();
     }
 
     private void SettingsUserControl_Loaded(object sender, RoutedEventArgs e)
@@ -787,14 +855,21 @@ public partial class SettingsUserControl : UserControl
     // 系统设置管理（开机启动、语言、版本号等）
     // ════════════════════════════════════════════════════════════════
 
-    /// <summary>
-    /// 从用户配置中加载系统设置：开机自启、最小化行为、当前语言、软件版本号。
-    /// </summary>
+    /// <summary>加载设置页期间置 true，阻止复选框初始化赋值触发注册表写回</summary>
+    private bool _loadingSettings;
+
+    /// <summary>从用户配置中加载系统设置：开机自启、最小化行为、当前语言、软件版本号。</summary>
     private void LoadSettings()
     {
         try
         {
-            AutoStartCheckBox.IsChecked = Properties.Settings.Default.AutoStart;
+            // 开机自启以注册表实际状态为准（安装向导/用户可能已启用），
+            // 不能用 Settings.Default 默认值直接赋 IsChecked：复选框赋值会触发 Changed，
+            // 默认 false 会把 HKCU Run 里的自启动项误删。加载期间用守卫阻止写回。
+            _loadingSettings = true;
+            AutoStartCheckBox.IsChecked = GetAutoStartSetting();
+            _loadingSettings = false;
+
             StartMinimizedCheckBox.IsChecked = Properties.Settings.Default.StartMinimizedToTray;
             CloseMinimizedCheckBox.IsChecked = Properties.Settings.Default.CloseMinimizedToTray;
 
@@ -818,37 +893,60 @@ public partial class SettingsUserControl : UserControl
 
     private bool GetAutoStartSetting()
     {
+        // 自启动统一由登录计划任务(HITAPEX_Autostart, RL HIGHEST)承载，仅据此判断
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", false);
-            var appName = Assembly.GetExecutingAssembly().GetName().Name;
-            return key?.GetValue(appName) != null;
+            using var p = Process.Start(new ProcessStartInfo("schtasks.exe", "/Query /TN HITAPEX_Autostart")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true
+            });
+            if (p != null)
+            {
+                p.WaitForExit(8000);
+                return p.ExitCode == 0;
+            }
         }
         catch
         {
-            return false;
         }
+        return false;
     }
 
     private void SetAutoStartSetting(bool enable)
     {
+        // 自启动统一走登录计划任务（RL HIGHEST 免UAC提权启动 requireAdministrator 主程序）；
+        // 创建任务需管理员上下文（应用以管理员运行，满足）；不再使用 HKCU Run
+        var appPath = Environment.ProcessPath;
+        if (enable)
+            TryToggleScheduledTask(appPath, enable: true);
+        else
+            TryToggleScheduledTask(null, enable: false);
+    }
+
+    /// <summary>登录计划任务开关（与安装器一致：/RL HIGHEST 免 UAC 提权启动；创建需提权，失败静默）</summary>
+    private static void TryToggleScheduledTask(string? appPath, bool enable)
+    {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
-            var appName = Assembly.GetExecutingAssembly().GetName().Name;
-            var appPath = Environment.ProcessPath;
-
+            const string taskName = "HITAPEX_Autostart";
+            string args;
             if (enable && appPath != null)
-            {
-                key?.SetValue(appName, $"\"{appPath}\"");
-            }
+                args = $"/Create /F /TN {taskName} /SC ONLOGON /TR \"\\\"{appPath}\\\"\" /RL HIGHEST";
             else
+                args = $"/Delete /TN {taskName} /F";
+
+            using var p = Process.Start(new ProcessStartInfo("schtasks.exe", args)
             {
-                key?.DeleteValue(appName, false);
-            }
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            p?.WaitForExit(8000);
         }
         catch
         {
+            // 忽略：任务创建/删除失败不影响 Run 自启动
         }
     }
 
@@ -898,6 +996,10 @@ public partial class SettingsUserControl : UserControl
     {
         if (SystemSettingsContent == null || FirmwareUpdateContent == null)
             return;
+
+        // 切换选项卡时退出用户名编辑态，避免未保存的编辑界面残留到下次进入
+        if (UsernameEditBox.Visibility == Visibility.Visible)
+            ExitUsernameEditMode();
 
         var fadeIn = Resources["FadeInStoryboard"] as Storyboard;
 
@@ -980,424 +1082,13 @@ public partial class SettingsUserControl : UserControl
     }
 
     /// <summary>
-    /// 清除输入框内容（通过 Tag 定位 x:Name），清除后自动聚焦以激活编辑状态。
-    /// </summary>
-    private void ClearInputButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button btn && btn.Tag is string elementName)
-        {
-            var element = FindName(elementName);
-            if (element is TextBox textBox)
-            {
-                textBox.Text = string.Empty;
-                textBox.Focus();
-            }
-        }
-    }
-
-    /// <summary>
-    /// 清除密码框内容（通过 Tag 定位页面区域，再定位对应的 PasswordBox），
-    /// 同时清除密码可见模式下叠加的明文 TextBox 并恢复 PasswordBox 可见状态。
-    /// </summary>
-    private void ClearPasswordInput_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button btn && btn.Tag is string tag)
-        {
-            PasswordBox? passwordBox = tag switch
-            {
-                "CurrentPassword" => CurrentPasswordBox,
-                "NewPassword" => NewPasswordBox,
-                "ConfirmNewPassword" => ConfirmNewPasswordBox,
-                _ => null
-            };
-
-            // 清除密码可见模式下叠加的明文 TextBox
-            var overlayTag = $"overlay_{tag}";
-            Panel? parent = null;
-            if (passwordBox != null)
-            {
-                passwordBox.Password = string.Empty;
-                // 恢复 PasswordBox 可见（如果之前被可见模式隐藏了）
-                passwordBox.Visibility = Visibility.Visible;
-                passwordBox.Focus();
-
-                parent = VisualTreeHelper.GetParent(passwordBox) as Panel;
-            }
-
-            if (parent != null)
-            {
-                var overlays = parent.Children.OfType<TextBox>()
-                    .Where(tb => tb.Tag is string s && s == overlayTag).ToList();
-                foreach (var ov in overlays)
-                    parent.Children.Remove(ov);
-            }
-
-            // 恢复密码可见按钮的 EyeClosed/EyeOpen 图标状态
-            Button? eyeBtn = tag switch
-            {
-                "CurrentPassword" => CurrentPasswordEyeBtn,
-                "NewPassword" => NewPasswordEyeBtn,
-                _ => null
-            };
-            if (eyeBtn != null)
-            {
-                var eyeClosed = eyeBtn.Template?.FindName("EyeClosed", eyeBtn) as System.Windows.Shapes.Path;
-                var eyeOpen = eyeBtn.Template?.FindName("EyeOpen", eyeBtn) as System.Windows.Shapes.Path;
-                if (eyeClosed != null) eyeClosed.Visibility = Visibility.Visible;
-                if (eyeOpen != null) eyeOpen.Visibility = Visibility.Collapsed;
-            }
-
-            // 清除后焦点已在 PasswordBox 中，应隐藏 placeholder
-            TextBlock? placeholder = tag switch
-            {
-                "CurrentPassword" => CurrentPasswordPlaceholder,
-                "NewPassword" => NewPasswordPlaceholder,
-                "ConfirmNewPassword" => ConfirmNewPasswordPlaceholder,
-                _ => null
-            };
-            if (placeholder != null)
-                placeholder.Visibility = Visibility.Collapsed;
-        }
-    }
-
-    /// <summary>
-    /// 重置密码框到初始状态：清空密码、移除明文可见浮层、恢复掩码可见、复位眼睛图标并显示占位水印。
-    /// </summary>
-    private void ResetPasswordField(PasswordBox pwdBox, string tag, TextBlock placeholder, Button? eyeBtn)
-    {
-        pwdBox.Password = string.Empty;
-        pwdBox.Visibility = Visibility.Visible;
-
-        // 移除密码可见模式下叠加的明文 TextBox
-        var overlayTag = $"overlay_{tag}";
-        if (VisualTreeHelper.GetParent(pwdBox) is Panel parent)
-        {
-            var overlays = parent.Children.OfType<TextBox>()
-                .Where(tb => tb.Tag is string s && s == overlayTag).ToList();
-            foreach (var ov in overlays)
-                parent.Children.Remove(ov);
-        }
-
-        // 复位眼睛图标为"闭合"
-        if (eyeBtn != null)
-        {
-            var eyeClosed = eyeBtn.Template?.FindName("EyeClosed", eyeBtn) as System.Windows.Shapes.Path;
-            var eyeOpen = eyeBtn.Template?.FindName("EyeOpen", eyeBtn) as System.Windows.Shapes.Path;
-            if (eyeClosed != null) eyeClosed.Visibility = Visibility.Visible;
-            if (eyeOpen != null) eyeOpen.Visibility = Visibility.Collapsed;
-        }
-
-        // 密码已清空 → 显示占位水印
-        if (placeholder != null) placeholder.Visibility = Visibility.Visible;
-    }
-
-    /// <summary>
-    /// 切换密码可见性：在 PasswordBox 的密码掩码和明文之间切换。
-    /// 通过 Tag 定位对应区域的 EyeClosed/EyeOpen 路径和 PasswordBox。
-    /// </summary>
-    /// <summary>
-    /// 切换密码可见性：通过点击按钮切换图标并在 PasswordBox 上叠加/移除明文 TextBox。
-    /// </summary>
-    private void TogglePasswordVisibility_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button btn || btn.Tag is not string tag) return;
-
-        // 定位对应区域的 PasswordBox 和占位 TextBlock
-        PasswordBox? pwdBox = tag switch
-        {
-            "CurrentPassword" => CurrentPasswordBox,
-            "NewPassword" => NewPasswordBox,
-            "ConfirmNewPassword" => ConfirmNewPasswordBox,
-            _ => null
-        };
-        TextBlock? placeholder = tag switch
-        {
-            "CurrentPassword" => CurrentPasswordPlaceholder,
-            "NewPassword" => NewPasswordPlaceholder,
-            "ConfirmNewPassword" => ConfirmNewPasswordPlaceholder,
-            _ => null
-        };
-        if (pwdBox == null) return;
-
-        // 找到按钮模板中的 EyeClosed / EyeOpen 路径
-        var eyeClosed = FindTemplateChild<System.Windows.Shapes.Path>(btn, "EyeClosed");
-        var eyeOpen = FindTemplateChild<System.Windows.Shapes.Path>(btn, "EyeOpen");
-
-        bool currentlyHidden = eyeClosed != null && eyeClosed.Visibility == Visibility.Visible;
-
-        if (currentlyHidden)
-        {
-            // 切换为可见：隐藏密码掩码，显示明文 TextBox
-            if (eyeClosed != null) eyeClosed.Visibility = Visibility.Collapsed;
-            if (eyeOpen != null) eyeOpen.Visibility = Visibility.Visible;
-
-            // 在 PasswordBox 父容器上叠加一个 TextBox
-            var parent = VisualTreeHelper.GetParent(pwdBox) as Grid;
-            if (parent != null)
-            {
-                var existingOverlay = parent.Children.OfType<TextBox>()
-                    .FirstOrDefault(tb => tb.Tag is string s && s == $"overlay_{tag}");
-                if (existingOverlay == null)
-                {
-                    var overlay = new TextBox
-                    {
-                        Text = pwdBox.Password,
-                        Tag = $"overlay_{tag}",
-                        Background = Brushes.Transparent,
-                        BorderThickness = new Thickness(0),
-                        Foreground = new SolidColorBrush(Color.FromRgb(238, 238, 238)),
-                        CaretBrush = new SolidColorBrush(Color.FromRgb(238, 238, 238)),
-                        FontSize = 15,
-                        VerticalAlignment = VerticalAlignment.Center,
-                        Margin = new Thickness(16, 0, 0, 0)
-                    };
-                    // 同步文本
-                    overlay.TextChanged += (_, _) => pwdBox.Password = overlay.Text;
-                    overlay.GotFocus += (_, _) => { if (placeholder != null) placeholder.Visibility = Visibility.Collapsed; };
-                    overlay.LostFocus += (_, _) => { if (string.IsNullOrEmpty(overlay.Text) && placeholder != null) placeholder.Visibility = Visibility.Visible; };
-                    Grid.SetColumn(overlay, 0);
-                    parent.Children.Add(overlay);
-                }
-                pwdBox.Visibility = Visibility.Collapsed;
-            }
-        }
-        else
-        {
-            // 切换为隐藏：恢复密码掩码
-            if (eyeClosed != null) eyeClosed.Visibility = Visibility.Visible;
-            if (eyeOpen != null) eyeOpen.Visibility = Visibility.Collapsed;
-
-            pwdBox.Password = GetPasswordOverlayText(tag) ?? pwdBox.Password;
-            pwdBox.Visibility = Visibility.Visible;
-
-            // 移除叠加的 TextBox
-            var parent = VisualTreeHelper.GetParent(pwdBox) as Grid;
-            if (parent != null)
-            {
-                var overlays = parent.Children.OfType<TextBox>()
-                    .Where(tb => tb.Tag is string s && s == $"overlay_{tag}").ToList();
-                foreach (var ov in overlays)
-                    parent.Children.Remove(ov);
-            }
-        }
-
-        if (placeholder != null)
-            placeholder.Visibility = string.IsNullOrEmpty(pwdBox.Password) ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private string? GetPasswordOverlayText(string tag)
-    {
-        return tag switch
-        {
-            "CurrentPassword" => CurrentPasswordBox.Password,
-            "NewPassword" => NewPasswordBox.Password,
-            "ConfirmNewPassword" => ConfirmNewPasswordBox.Password,
-            _ => null
-        };
-    }
-
-    private static T? FindTemplateChild<T>(Control control, string name) where T : FrameworkElement
-    {
-        return control.Template?.FindName(name, control) as T;
-    }
-
-    /// <summary>
-    /// 确认修改用户名：先做客户端校验（2-20 字符），再调用接口；失败时输入框显示错误提示。
-    /// </summary>
-    private async void ConfirmChangeUsername_Click(object sender, RoutedEventArgs e)
-    {
-        ClearInputError(UsernameInputPath, UsernameErrorOverlay);
-        if (App.UserApi == null || !App.UserApi.IsLoggedIn) return;
-
-        var text = NewUsernameTextBox.Text;
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            SetInputError(NewUsernameTextBox, UsernameInputPath, UsernameErrorOverlay, UsernameErrorText,
-                LocalizationService.Instance["Settings.ErrorUsernameLength"]);
-            return;
-        }
-        // 客户端校验：用户名 2-20 个字符
-        if (text.Length < 2 || text.Length > 20)
-        {
-            SetInputError(NewUsernameTextBox, UsernameInputPath, UsernameErrorOverlay, UsernameErrorText,
-                LocalizationService.Instance["Settings.ErrorUsernameLength"]);
-            return;
-        }
-
-        var result = await App.UserApi.UpdateUserAsync(username: text);
-        if (result.IsSuccess)
-        {
-            // 更新本地缓存的用户信息，避免后续（如修改密码触发登录状态刷新）读到旧用户名
-            if (result.Data != null)
-                App.UserApi.CurrentUser = result.Data;
-
-            UsernameText.Text = text;
-            NewUsernameTextBox.Text = string.Empty;
-
-            // 通知主窗口等订阅者刷新（左下角用户名同步）
-            App.UserApi.NotifyUserInfoChanged();
-            ShowResultToast(true, LocalizationService.Instance["Settings.ChangeSuccess"]);
-        }
-        else if (result.ErrorCode == "VALIDATION_USERNAME_LENGTH")
-        {
-            SetInputError(NewUsernameTextBox, UsernameInputPath, UsernameErrorOverlay, UsernameErrorText,
-                LocalizationService.Instance["Settings.ErrorUsernameLength"]);
-        }
-        else
-        {
-            // 其它错误（如用户名已被占用）→ 失败弹窗，文本固定为"修改失败"
-            ShowResultToast(false, LocalizationService.Instance["Settings.ChangeFailed"]);
-        }
-    }
-
-    /// <summary>
-    /// 确认修改密码：客户端校验新密码长度与两次一致，再调用接口；
-    /// 失败时按错误码在对应输入框显示错误提示。
-    /// </summary>
-    private async void ConfirmChangePassword_Click(object sender, RoutedEventArgs e)
-    {
-        ClearInputError(CurrentPasswordInputPath, CurrentPasswordErrorOverlay);
-        ClearInputError(NewPasswordInputPath, NewPasswordErrorOverlay);
-        ClearInputError(ConfirmPasswordInputPath, ConfirmPasswordErrorOverlay);
-        if (App.UserApi == null || !App.UserApi.IsLoggedIn) return;
-
-        var cur = CurrentPasswordBox.Password;
-        var nw = NewPasswordBox.Password;
-        var cf = ConfirmNewPasswordBox.Password;
-
-        // 客户端校验
-        if (nw.Length < 8)
-        {
-            SetInputError(NewPasswordBox, NewPasswordInputPath, NewPasswordErrorOverlay, NewPasswordErrorText,
-                LocalizationService.Instance["Settings.ErrorNewPasswordLength"]);
-            return;
-        }
-        if (nw != cf)
-        {
-            SetInputError(ConfirmNewPasswordBox, ConfirmPasswordInputPath, ConfirmPasswordErrorOverlay, ConfirmPasswordErrorText,
-                LocalizationService.Instance["Settings.ErrorPasswordMismatch"]);
-            return;
-        }
-
-        var result = await App.UserApi.ChangePasswordAsync(cur, nw, cf);
-        if (result.IsSuccess)
-        {
-            // 重置三个密码框：清空密码、移除明文浮层、复位眼睛图标、显示占位水印
-            ResetPasswordField(CurrentPasswordBox, "CurrentPassword", CurrentPasswordPlaceholder, CurrentPasswordEyeBtn);
-            ResetPasswordField(NewPasswordBox, "NewPassword", NewPasswordPlaceholder, NewPasswordEyeBtn);
-            ResetPasswordField(ConfirmNewPasswordBox, "ConfirmNewPassword", ConfirmNewPasswordPlaceholder, ConfirmNewPasswordEyeBtn);
-            ShowResultToast(true, LocalizationService.Instance["Settings.ChangeSuccess"]);
-        }
-        else if (result.ErrorCode == "AUTH_WRONG_PASSWORD")
-        {
-            // 当前密码错误 → 当前密码输入框
-            SetInputError(CurrentPasswordBox, CurrentPasswordInputPath, CurrentPasswordErrorOverlay, CurrentPasswordErrorText,
-                LocalizationService.Instance["Settings.ErrorCurrentPassword"]);
-        }
-        else if (result.ErrorCode == "VALIDATION_PASSWORD_LENGTH")
-        {
-            SetInputError(NewPasswordBox, NewPasswordInputPath, NewPasswordErrorOverlay, NewPasswordErrorText,
-                LocalizationService.Instance["Settings.ErrorNewPasswordLength"]);
-        }
-        else if (result.ErrorCode == "VALIDATION_PASSWORD_MISMATCH")
-        {
-            SetInputError(ConfirmNewPasswordBox, ConfirmPasswordInputPath, ConfirmPasswordErrorOverlay, ConfirmPasswordErrorText,
-                LocalizationService.Instance["Settings.ErrorPasswordMismatch"]);
-        }
-        else
-        {
-            // 其它错误（如新密码与原密码相同、token 失效等）→ 失败弹窗，文本固定为"修改失败"
-            Debug.WriteLine($"[SettingsUI] 修改密码失败: code={result.ErrorCode}, msg={result.ErrorMessage}");
-            ShowResultToast(false, LocalizationService.Instance["Settings.ChangeFailed"]);
-        }
-    }
-
-    /// <summary>
-    /// 确认修改邮箱。API 不直接支持修改邮箱，留空。
-    /// </summary>
-    private void ConfirmChangeEmail_Click(object sender, RoutedEventArgs e) { }
-
-    /// <summary>
-    /// 取消修改操作，重置输入框并清除错误状态。
-    /// </summary>
-    private void CancelChange_Click(object sender, RoutedEventArgs e)
-    {
-        // 重置三个密码框（含明文可见浮层与眼睛图标）
-        ResetPasswordField(CurrentPasswordBox, "CurrentPassword", CurrentPasswordPlaceholder, CurrentPasswordEyeBtn);
-        ResetPasswordField(NewPasswordBox, "NewPassword", NewPasswordPlaceholder, NewPasswordEyeBtn);
-        ResetPasswordField(ConfirmNewPasswordBox, "ConfirmNewPassword", ConfirmNewPasswordPlaceholder, ConfirmNewPasswordEyeBtn);
-        NewUsernameTextBox.Text = string.Empty;
-
-        ClearInputError(UsernameInputPath, UsernameErrorOverlay);
-        ClearInputError(CurrentPasswordInputPath, CurrentPasswordErrorOverlay);
-        ClearInputError(NewPasswordInputPath, NewPasswordErrorOverlay);
-        ClearInputError(ConfirmPasswordInputPath, ConfirmPasswordErrorOverlay);
-    }
-
-    // ══════════════════════════════════════════
-    //  输入框错误提示辅助
-    // ══════════════════════════════════════════
-
-    private static readonly Brush s_inputNormalFill = new SolidColorBrush(Color.FromArgb(0x33, 0xEE, 0xEE, 0xEE));
-    private static readonly Brush s_inputErrorFill = new SolidColorBrush(Color.FromArgb(0x33, 0xC6, 0x0E, 0x0E));
-    private static readonly Brush s_inputErrorStroke = new SolidColorBrush(Color.FromArgb(0xCC, 0xC6, 0x0E, 0x0E));
-
-    /// <summary>
-    /// 显示输入框错误：清空输入框原有文本（避免与错误浮层重叠），
-    /// 设置红色边框（1px #CCC60E0E）+ 红色填充（#33C60E0E），
-    /// 并在输入文字区显示警告图标与错误信息（右侧按钮保留）。
-    /// </summary>
-    private void SetInputError(FrameworkElement input, System.Windows.Shapes.Path inputPath, StackPanel overlay, TextBlock errorText, string message)
-    {
-        // 清空输入框原有文本，避免与错误浮层文字重叠
-        if (input is TextBox tb) tb.Text = string.Empty;
-        else if (input is PasswordBox pb)
-        {
-            pb.Password = string.Empty;
-            // 密码清空后占位水印会自动显示（PasswordChanged），需一并隐藏避免与错误浮层重叠
-            if (ReferenceEquals(input, CurrentPasswordBox)) CurrentPasswordPlaceholder.Visibility = Visibility.Collapsed;
-            else if (ReferenceEquals(input, NewPasswordBox)) NewPasswordPlaceholder.Visibility = Visibility.Collapsed;
-            else if (ReferenceEquals(input, ConfirmNewPasswordBox)) ConfirmNewPasswordPlaceholder.Visibility = Visibility.Collapsed;
-        }
-
-        if (inputPath != null)
-        {
-            inputPath.Stroke = s_inputErrorStroke;
-            inputPath.StrokeThickness = 1;
-            inputPath.Fill = s_inputErrorFill;
-        }
-        if (errorText != null) errorText.Text = message;
-        if (overlay != null) overlay.Visibility = Visibility.Visible;
-    }
-
-    /// <summary>清除输入框错误状态，恢复正常样式。</summary>
-    private void ClearInputError(System.Windows.Shapes.Path inputPath, StackPanel overlay)
-    {
-        if (inputPath != null)
-        {
-            inputPath.Stroke = null;
-            inputPath.StrokeThickness = 0;
-            inputPath.Fill = s_inputNormalFill;
-        }
-        if (overlay != null) overlay.Visibility = Visibility.Collapsed;
-    }
-
-    /// <summary>点击输入框时清除对应输入框的错误提示。</summary>
-    private void Input_PreviewMouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
-    {
-        if (ReferenceEquals(sender, NewUsernameTextBox)) ClearInputError(UsernameInputPath, UsernameErrorOverlay);
-        else if (ReferenceEquals(sender, CurrentPasswordBox)) ClearInputError(CurrentPasswordInputPath, CurrentPasswordErrorOverlay);
-        else if (ReferenceEquals(sender, NewPasswordBox)) ClearInputError(NewPasswordInputPath, NewPasswordErrorOverlay);
-        else if (ReferenceEquals(sender, ConfirmNewPasswordBox)) ClearInputError(ConfirmPasswordInputPath, ConfirmPasswordErrorOverlay);
-    }
-
-    /// <summary>
     /// 显示修改成功 / 失败的 Toast（仿 PedalParameterControl 的 ShowSuccessToast）：
     /// 成功用绿色对勾图标，失败用红色感叹号图标，1 秒后自动消失。
     /// </summary>
     private void ShowResultToast(bool success, string message)
     {
-        var rootPanel = (Window.GetWindow(this)?.Content as Panel);
+        // 与设备参数页一致：挂到窗口根面板，Toast 浮在整个窗口正中央
+        var rootPanel = Window.GetWindow(this)?.Content as Panel;
         if (rootPanel == null) return;
 
         var toast = new Grid
@@ -1516,12 +1207,168 @@ public partial class SettingsUserControl : UserControl
         if (parentWindow is MainWindow mainWindow) mainWindow.LoginPopupDialog.Show();
     }
 
-    /// <summary>确认退出登录：清除登录态并弹出"已退出账户"成功提示。</summary>
+    /// <summary>点击「修改密码」卡片：打开弹窗并显示修改密码表单。</summary>
+    private void ChangePasswordCard_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (Window.GetWindow(this) is MainWindow mainWindow)
+            mainWindow.LoginPopupDialog.ShowChangePassword();
+    }
+
+    /// <summary>点击「邮箱换绑」卡片：打开弹窗并显示邮箱换绑表单。</summary>
+    private void RebindEmailCard_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (Window.GetWindow(this) is MainWindow mainWindow)
+            mainWindow.LoginPopupDialog.ShowRebindEmail();
+    }
+
+    /// <summary>点击「退出登录」：先弹确认框，确认后再执行退出。</summary>
     private void ConfirmLogout_Click(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(this) is not MainWindow mainWindow)
+        {
+            PerformLogout();
+            return;
+        }
+
+        var dialog = mainWindow.GlobalDialog;
+        dialog.Title = LocalizationService.Instance["Settings.LogoutTitle"];
+        dialog.ShowIcon = false;
+        dialog.ShowCloseButton = false;
+        dialog.ClearButtons();
+        dialog.DialogContent = new TextBlock
+        {
+            Text = LocalizationService.Instance["Settings.LogoutConfirmMessage"],
+            FontSize = 22,
+            Foreground = new SolidColorBrush(Color.FromArgb(0xCC, 0xEE, 0xEE, 0xEE)),
+            TextWrapping = TextWrapping.Wrap,
+            TextAlignment = TextAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        dialog.AddButton(LocalizationService.Instance["Common.Confirm"], (_, _) =>
+        {
+            dialog.Hide();
+            PerformLogout();
+        }, isPrimary: true);
+        dialog.AddButton(LocalizationService.Instance["Common.Cancel"], (_, _) => dialog.Hide(), isPrimary: false);
+        dialog.Show();
+    }
+
+    /// <summary>执行退出登录：清除登录态，刷新界面并提示。</summary>
+    private void PerformLogout()
     {
         App.UserApi?.Logout();
         RefreshLoginState();
         ShowResultToast(true, LocalizationService.Instance["Settings.LoggedOut"]);
+    }
+
+    // ════════════════════════════════════════════════════════════════
+    // 用户名行内编辑
+    // ════════════════════════════════════════════════════════════════
+
+    /// <summary>用户名格式：2-20 个字符，只允许中文、字母、数字、下划线和连字符（与后端校验一致）</summary>
+    private static readonly System.Text.RegularExpressions.Regex s_usernameRegex =
+        new(@"^[\u4e00-\u9fa5A-Za-z0-9_-]{2,20}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>点击「修改」：未编辑时进入编辑态；编辑态下作为「保存」提交。</summary>
+    private void EditUsernameButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (UsernameEditBox.Visibility == Visibility.Visible)
+            _ = SaveUsernameAsync();
+        else
+            EnterUsernameEditMode();
+    }
+
+    /// <summary>进入用户名编辑态：隐藏文本、显示输入框并选中当前值。</summary>
+    private void EnterUsernameEditMode()
+    {
+        if (App.UserApi?.IsLoggedIn != true) return;
+
+        UsernameEditBox.Text = App.UserApi.CurrentUser?.Username ?? UsernameText.Text;
+        UsernameText.Visibility = Visibility.Collapsed;
+        UsernameEditBox.Visibility = Visibility.Visible;
+        EditUsernameButton.Content = LocalizationService.Instance["Common.Save"];
+
+        UsernameEditBox.Focus();
+        UsernameEditBox.SelectAll();
+    }
+
+    /// <summary>退出用户名编辑态（取消或保存完成后调用）。</summary>
+    private void ExitUsernameEditMode()
+    {
+        UsernameEditBox.Visibility = Visibility.Collapsed;
+        UsernameText.Visibility = Visibility.Visible;
+        EditUsernameButton.Content = LocalizationService.Instance["Settings.Modify"];
+    }
+
+    /// <summary>编辑框按 Enter 保存、按 Esc 取消。</summary>
+    private void UsernameEditBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            _ = SaveUsernameAsync();
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            ExitUsernameEditMode();
+        }
+    }
+
+    /// <summary>
+    /// 保存用户名：本地按后端规则校验后调用 PUT /api/auth/update-me。
+    /// 成功后更新本地用户缓存并通知订阅者刷新（左下角名称等）。
+    /// </summary>
+    private async Task SaveUsernameAsync()
+    {
+        if (App.UserApi?.IsLoggedIn != true) return;
+
+        var name = UsernameEditBox.Text.Trim();
+
+        if (name.Length < 2 || name.Length > 20)
+        {
+            ShowResultToast(false, LocalizationService.Instance["Login.InvalidUsernameLength"]);
+            UsernameEditBox.Focus();
+            return;
+        }
+        if (!s_usernameRegex.IsMatch(name))
+        {
+            ShowResultToast(false, LocalizationService.Instance["Login.InvalidUsernameFormat"]);
+            UsernameEditBox.Focus();
+            return;
+        }
+        // 用户名未改动 → 直接退出编辑态
+        if (name == App.UserApi.CurrentUser?.Username)
+        {
+            ExitUsernameEditMode();
+            return;
+        }
+
+        EditUsernameButton.IsEnabled = false;
+        try
+        {
+            var result = await App.UserApi.UpdateUserAsync(name);
+            if (result.IsSuccess && result.Data != null)
+            {
+                App.UserApi.CurrentUser = result.Data;
+                UsernameText.Text = result.Data.Username;
+                ExitUsernameEditMode();
+                App.UserApi.NotifyUserInfoChanged();
+                ShowResultToast(true, LocalizationService.Instance["Settings.UsernameUpdated"]);
+            }
+            else
+            {
+                // Toast 只显示固定四字"修改失败"，服务端错误详情仅记录日志
+                Debug.WriteLine($"[SettingsUI] 用户名修改失败: {result.ErrorMessage}");
+                ShowResultToast(false, LocalizationService.Instance["Settings.UsernameUpdateFailed"]);
+            }
+        }
+        finally
+        {
+            EditUsernameButton.IsEnabled = true;
+        }
     }
 
     /// <summary>刷新登录/未登录 UI 显示状态（供外部调用，如登录成功后触发刷新）。</summary>
@@ -1530,19 +1377,40 @@ public partial class SettingsUserControl : UserControl
         var isLoggedIn = App.UserApi?.IsLoggedIn == true;
         var user = App.UserApi?.CurrentUser;
         Debug.WriteLine($"[SettingsUI] RefreshLoginState: isLoggedIn={isLoggedIn}, CurrentUser={user?.Username}({user?.Email}), UserAccessToken长度={Properties.Settings.Default.UserAccessToken?.Length ?? 0}");
-        NotLoggedInProfilePanel.Visibility = isLoggedIn ? Visibility.Collapsed : Visibility.Visible;
-        LoggedInProfilePanel.Visibility = isLoggedIn ? Visibility.Visible : Visibility.Collapsed;
-        NotLoggedInSecurityPanel.Visibility = isLoggedIn ? Visibility.Collapsed : Visibility.Visible;
-        LoggedInSecurityPanel.Visibility = isLoggedIn ? Visibility.Visible : Visibility.Collapsed;
-        NotLoggedInAccountPanel.Visibility = isLoggedIn ? Visibility.Collapsed : Visibility.Visible;
-        LoggedInAccountPanel.Visibility = isLoggedIn ? Visibility.Visible : Visibility.Collapsed;
+        // 未登录：居中引导内容；已登录：头像 + 个人资料/安全设置两列结构
+        NotLoggedInContent.Visibility = isLoggedIn ? Visibility.Collapsed : Visibility.Visible;
+        LoggedInLeftPanel.Visibility = isLoggedIn ? Visibility.Visible : Visibility.Collapsed;
+        LoggedInRightPanel.Visibility = isLoggedIn ? Visibility.Visible : Visibility.Collapsed;
+
+        // 登录态失效时结束可能残留的用户名编辑态
+        if (!isLoggedIn && UsernameEditBox.Visibility == Visibility.Visible)
+            ExitUsernameEditMode();
         if (isLoggedIn && user != null)
         {
+            // 唯一标识对外展示用 uid（8 位数字字符串）；旧响应无 uid 时回退到数字 id
+            var displayId = string.IsNullOrEmpty(user.Uid) ? user.Id.ToString() : user.Uid;
             UsernameText.Text = user.Username;
+            UserIdText.Text = displayId;
             EmailText.Text = user.Email;
+            LeftUsernameText.Text = user.Username;
+            LeftUserIdText.Text = displayId;
+            LeftJoinedAtText.Text = FormatJoinMonth(user.CreatedAt);
             LoadAvatarFromServer(user);
             Debug.WriteLine($"[SettingsUI] 已填充用户名={UsernameText.Text}, 邮箱={EmailText.Text}");
         }
+    }
+
+    /// <summary>把 ISO 8601 注册时间格式化为「年.月」（本地时区，只精确到月）。</summary>
+    private static string FormatJoinMonth(string? createdAt)
+    {
+        if (string.IsNullOrWhiteSpace(createdAt)) return string.Empty;
+        if (DateTimeOffset.TryParse(createdAt, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal, out var created))
+        {
+            var local = created.ToLocalTime();
+            return $"{local.Year}.{local.Month}";
+        }
+        return string.Empty;
     }
 
     /// <summary>从服务器加载当前用户头像到头像按钮（头像 URL 为相对路径，需拼接 API 基础地址）</summary>
@@ -1567,14 +1435,15 @@ public partial class SettingsUserControl : UserControl
         }
     }
 
-    /// <summary>获取验证码。</summary>
-    private void GetVerificationCode_Click(object sender, RoutedEventArgs e)
-    {
-        if (App.UserApi == null) return;
-    }
-
     private void AutoStartCheckBox_Changed(object sender, RoutedEventArgs e)
     {
+        // 加载设置页期间的赋值仅用于初始化 UI 状态，不写注册表（避免误删安装向导已写入的项）
+        if (_loadingSettings)
+        {
+            Properties.Settings.Default.AutoStart = AutoStartCheckBox.IsChecked == true;
+            return;
+        }
+
         if (AutoStartCheckBox.IsChecked == true)
         {
             SetAutoStartSetting(true);
@@ -1647,24 +1516,31 @@ public partial class SettingsUserControl : UserControl
                 _updateCts = new CancellationTokenSource();
                 var ct = _updateCts.Token;
 
-                if (App.ClientInstallerApi != null)
-                {
-                    _latestInstaller = await App.ClientInstallerApi.GetLatestInstallerAsync(ct);
-                }
+                // 查询推荐版本：按 is_recommended 过滤，保持默认分页并以 total 判断数量
+                InstallerQueryResult query = App.ClientInstallerApi != null
+                    ? await App.ClientInstallerApi.GetRecommendedInstallerAsync(ct)
+                    : new InstallerQueryResult
+                    {
+                        Status = InstallerQueryStatus.NetworkError,
+                        ErrorMessage = "客户端安装包服务不可用"
+                    };
 
                 _lastCheckUpdateTime = DateTime.Now;
                 UpdateLastCheckTimeDisplay();
 
-                if (_latestInstaller != null && !string.IsNullOrEmpty(_latestInstaller.Version))
+                var recommended = query.IsSuccess ? query.Installer : null;
+                _latestInstaller = recommended;
+
+                if (recommended != null && !string.IsNullOrEmpty(recommended.Version))
                 {
                     var currentVersion = Assembly.GetExecutingAssembly().GetName().Version;
-                    var latestVersion = _latestInstaller.ParsedVersion;
+                    var latestVersion = recommended.ParsedVersion;
 
                     if (latestVersion > (currentVersion ?? new Version(0, 0, 0, 0)))
                     {
                         // 有新版本
                         NewVersionPanel.Visibility = Visibility.Visible;
-                        NewVersionText.Text = $"V {_latestInstaller.Version}";
+                        NewVersionText.Text = $"V {recommended.Version}";
                         _isNewVersionDetected = true;
                         UpdateButtonText("Settings.UpdateNow");
 
@@ -1687,7 +1563,11 @@ public partial class SettingsUserControl : UserControl
                 }
                 else
                 {
-                    // API 请求失败或者没有数据，恢复初始状态
+                    // 没有推荐、查询失败或推荐配置异常：结束本次检查，
+                    // 不能据此认定"已是最新版本"，仅恢复按钮状态
+                    if (!query.IsSuccess)
+                        Debug.WriteLine($"[SettingsUI] 检查更新未获得推荐版本: {query.Status} {query.ErrorMessage}");
+
                     UpdateButtonText("Settings.CheckUpdate");
                     UpdateProgress(0, false);
                     CheckUpdateButton.IsEnabled = true;
@@ -1709,19 +1589,25 @@ public partial class SettingsUserControl : UserControl
         }
         else if (_isDownloaded && !string.IsNullOrEmpty(_installerPath))
         {
-            // 手动点击安装
-            LaunchInstaller(_installerPath);
+            // 已下载未装完（上次失败/取消）：重新尝试启动静默更新
+            _ = RetryLaunchUpdaterAsync(_installerPath);
         }
         else
         {
-            // 阶段二：下载并安装
+            // 阶段二：下载（按钮内进度条）→ 退出主程序，由静默更新器完成替换并拉起新版本
             if (_latestInstaller?.Installer == null) return;
+
+            // 便携版/开发目录无法走静默更新，提前拦截避免下载后程序直接退出
+            if (!EnsureRunningFromInstalledDir())
+            {
+                UpdateButtonText("Settings.UpdateNow");
+                UpdateProgress(0, false);
+                return;
+            }
 
             _isUpdating = true;
             CheckUpdateButton.IsEnabled = false;
             _updateProgress = 0;
-
-            // 阶段二开始：瞬间将进度归零，为动画做准备
             UpdateProgress(0, false);
 
             _updateCts?.Cancel();
@@ -1733,38 +1619,59 @@ public partial class SettingsUserControl : UserControl
                 var progress = new Progress<int>(percent =>
                 {
                     _updateProgress = percent;
-                    // 启动带有平滑过渡的进度推进
                     UpdateProgress(percent, true);
                     UpdateButtonTextRaw($"{percent}%");
                 });
 
-                if (App.ClientInstallerApi != null)
-                {
-                    _installerPath = await App.ClientInstallerApi.DownloadInstallerAsync(
-                        _latestInstaller.Installer.Url, progress, ct);
-                }
+                // 下载并校验 SHA-256，校验不通过视为不可安装
+                InstallerDownloadResult download = App.ClientInstallerApi != null
+                    ? await App.ClientInstallerApi.DownloadInstallerAsync(
+                        _latestInstaller.Installer.Url, _latestInstaller.Installer.Sha256, progress, ct)
+                    : new InstallerDownloadResult { ErrorMessage = "客户端安装包服务不可用" };
 
-                if (string.IsNullOrEmpty(_installerPath) || !File.Exists(_installerPath))
+                var path = download.FilePath;
+
+                if (!download.IsSuccess || string.IsNullOrEmpty(path) || !File.Exists(path))
                 {
+                    Debug.WriteLine($"[SettingsUI] 安装包下载失败: {download.ErrorMessage}");
+
                     // 下载失败，恢复按钮状态以便重试
                     UpdateButtonText("Settings.UpdateNow");
                     UpdateProgress(0, false);
                     _isUpdating = false;
                     CheckUpdateButton.IsEnabled = true;
+
+                    if (download.HashMismatch)
+                        ShowResultToast(false, LocalizationService.Instance["Settings.InstallerVerifyFailed"]);
+
                     return;
                 }
 
-                // 确保最终精度完美贴合
+                _installerPath = path;
                 UpdateProgress(100, true);
 
-                // 尝试自动启动安装程序
-                LaunchInstaller(_installerPath);
+                // 启动静默更新器；确认其已运行后主程序退出，安装器完成替换后会自动拉起新版本
+                var launch = await Task.Run(() => TryLaunchUpdater(path, ct), ct);
+                if (launch != UpdaterLaunchResult.Started)
+                {
+                    // 保留已下载状态供手动重试
+                    UpdateButtonText("Settings.InstallNow");
+                    UpdateProgress(100, false);
+                    _isDownloaded = true;
+                    _isUpdating = false;
+                    CheckUpdateButton.IsEnabled = true;
 
-                // 下载完成，按钮变为"点击安装"，以便用户手动安装
-                UpdateButtonText("Settings.InstallNow");
-                _isDownloaded = true;
+                    if (launch == UpdaterLaunchResult.Failed)
+                        ShowUpdateLaunchFailed();
+                    else
+                        ShowUpdateCancelled();
+
+                    return;
+                }
+
                 _isUpdating = false;
-                CheckUpdateButton.IsEnabled = true;
+                Application.Current.Shutdown();
+                return;
             }
             catch (OperationCanceledException)
             {
@@ -1785,22 +1692,196 @@ public partial class SettingsUserControl : UserControl
     }
 
     /// <summary>
-    /// 启动下载的安装程序。
+    /// 已下载未装完的手动重试：再次尝试启动静默更新器（不重复下载）。
     /// </summary>
-    private void LaunchInstaller(string installerPath)
+    private async Task RetryLaunchUpdaterAsync(string installerPath)
     {
+        if (_isUpdating) return;
+
+        // 已下载后目录可能被移动/拷贝，启动前再次校验安装目录
+        if (!EnsureRunningFromInstalledDir())
+        {
+            UpdateButtonText("Settings.InstallNow");
+            UpdateProgress(100, false);
+            return;
+        }
+
+        _isUpdating = true;
+        CheckUpdateButton.IsEnabled = false;
+
+        _updateCts?.Cancel();
+        _updateCts = new CancellationTokenSource();
+        var ct = _updateCts.Token;
+
         try
         {
-            Process.Start(new ProcessStartInfo
+            var launch = await Task.Run(() => TryLaunchUpdater(installerPath, ct), ct);
+            if (launch != UpdaterLaunchResult.Started)
             {
-                FileName = installerPath,
-                UseShellExecute = true
-            });
+                UpdateButtonText("Settings.InstallNow");
+                UpdateProgress(100, false);
+                _isDownloaded = true;
+                _isUpdating = false;
+                CheckUpdateButton.IsEnabled = true;
+
+                if (launch == UpdaterLaunchResult.Failed)
+                    ShowUpdateLaunchFailed();
+                else
+                    ShowUpdateCancelled();
+
+                return;
+            }
+
+            _isUpdating = false;
+            Application.Current.Shutdown();
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateButtonText("Settings.UpdateNow");
+            UpdateProgress(0, false);
+            _isUpdating = false;
+            CheckUpdateButton.IsEnabled = true;
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[SettingsUI] 启动安装程序失败: {ex.Message}");
+            Debug.WriteLine($"[SettingsUI] 更新异常: {ex.Message}");
+            UpdateButtonText("Settings.UpdateNow");
+            UpdateProgress(0, false);
+            _isUpdating = false;
+            CheckUpdateButton.IsEnabled = true;
         }
+    }
+
+    /// <summary>安装器启动结果。</summary>
+    private enum UpdaterLaunchResult
+    {
+        /// <summary>安装器已启动，主程序可以退出</summary>
+        Started,
+        /// <summary>用户取消 UAC 或被系统阻止，安装器未运行</summary>
+        Cancelled,
+        /// <summary>安装器启动后立即退出（退出码非 0），通常为安装失败</summary>
+        Failed
+    }
+
+    /// <summary>
+    /// 启动静默更新器（/update + 当前进程 PID，ShellExecute 触发 UAC 提权），等待其真正开始执行。
+    /// 传 PID 是为了让安装器在备份前等待旧进程完全退出，避免文件占用导致升级失败。
+    /// </summary>
+    private static UpdaterLaunchResult TryLaunchUpdater(string installerPath, CancellationToken ct)
+    {
+        Process? proc;
+        try
+        {
+            proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = installerPath,
+                Arguments = $"/update {Environment.ProcessId}",
+                // 不能继承主程序位于安装目录的工作目录，否则安装器无法重命名该目录
+                WorkingDirectory = System.IO.Path.GetDirectoryName(installerPath)
+                                   ?? System.IO.Path.GetTempPath(),
+                UseShellExecute = true
+            });
+        }
+        catch (Win32Exception)
+        {
+            return UpdaterLaunchResult.Cancelled; // 用户取消 UAC 等
+        }
+
+        if (proc == null)
+            return UpdaterLaunchResult.Failed;
+
+        // 短暂观察即可：安装器要先等本进程退出才会有进度输出，
+        // 这里不能等进度文件，否则双方互等会拖到超时，出现“两个窗口同时存在”。
+        var deadline = Environment.TickCount64 + 1200;
+        while (Environment.TickCount64 < deadline && !proc.HasExited)
+        {
+            if (ct.IsCancellationRequested) return UpdaterLaunchResult.Cancelled;
+            Thread.Sleep(100);
+        }
+
+        if (!proc.HasExited)
+            return UpdaterLaunchResult.Started; // 进程仍在 → 视为启动成功
+
+        // 安装器在观察窗口内就退出：退出码 0 视为已完成，其余视为启动失败
+        try
+        {
+            return proc.ExitCode == 0 ? UpdaterLaunchResult.Started : UpdaterLaunchResult.Failed;
+        }
+        catch (InvalidOperationException)
+        {
+            return UpdaterLaunchResult.Failed;
+        }
+    }
+
+    /// <summary>
+    /// 在线更新前置校验：必须从安装器登记的安装目录运行。
+    /// 便携版或开发目录运行时静默更新会直接中止且不拉起程序，因此提前拦截并提示。
+    /// </summary>
+    private bool EnsureRunningFromInstalledDir()
+    {
+        var registered = ReadRegisteredInstallDir();
+        var current = AppContext.BaseDirectory;
+
+        var matches = false;
+        if (!string.IsNullOrWhiteSpace(registered))
+        {
+            try
+            {
+                matches = string.Equals(
+                    NormalizeDir(registered), NormalizeDir(current), StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception)
+            {
+                matches = false;
+            }
+        }
+
+        if (matches) return true;
+
+        Debug.WriteLine($"[SettingsUI] 非安装目录运行，跳过在线更新: 运行目录={current}, 注册表={registered ?? "(无)"}");
+        ShowResultToast(false, LocalizationService.Instance["Settings.UpdateRequiresInstall"]);
+        return false;
+    }
+
+    private static string NormalizeDir(string dir) =>
+        System.IO.Path.GetFullPath(dir)
+            .TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar);
+
+    /// <summary>读取安装器写入的安装目录（HKLM 卸载项 InstallLocation）。</summary>
+    private static string? ReadRegisteredInstallDir()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(
+                @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\HITAPEX");
+            return key?.GetValue("InstallLocation") as string;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>用户取消 UAC 时的提示。</summary>
+    private static void ShowUpdateCancelled()
+    {
+        var title = LocalizationService.Instance["Settings.Prompt"];
+        var message = LocalizationService.Instance["Settings.Update.Cancelled"];
+        MessageBox.Show(
+            Application.Current?.MainWindow is { } owner ? owner : null,
+            message, title, MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    /// <summary>安装器启动后立即失败时的提示（含日志路径）。</summary>
+    private static void ShowUpdateLaunchFailed()
+    {
+        var title = LocalizationService.Instance["Settings.Prompt"];
+        var logPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hxp_update_setup.log");
+        var message = string.Format(
+            LocalizationService.Instance["Settings.Update.LaunchFailed"], logPath);
+        MessageBox.Show(
+            Application.Current?.MainWindow is { } owner ? owner : null,
+            message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     /// <summary>
@@ -1978,11 +2059,10 @@ public partial class SettingsUserControl : UserControl
 
     /// <summary>
     /// 检查所有已连接设备的固件更新：
-    ///   1. 调用 API 获取云端固件版本列表并缓存
-    ///   2. 枚举 USB 已连接设备，通过 FirmwareUpdater 获取每台设备的当前固件版本
-    ///   3. 将设备版本与云端版本逐一比较，更新模式下设备始终标记为可更新
-    ///   4. 重建 DeviceList 集合并绑定到列表控件
-    ///   5. 若无设备连接，则插入占位提示项
+    ///   1. 对每台设备按 VID/PID 查询推荐固件（结果按 VID/PID 缓存，同型号设备只请求一次）
+    ///   2. 读取设备当前固件版本（更新模式下设备不响应普通命令，跳过读取）
+    ///   3. 比较版本：基座分别比较主控与蓝牙，面盘/踏板只比较主控
+    ///   4. 重建 DeviceList 并绑定到列表控件；无设备时插入占位提示项
     /// </summary>
     private async Task CheckFirmwareUpdatesAsync()
     {
@@ -1995,15 +2075,8 @@ public partial class SettingsUserControl : UserControl
         {
             Debug.WriteLine("[FirmwareUI] 开始检查固件更新...");
 
-            // Step 1: Fetch firmware versions from API
-            var firmwareList = App.FirmwareApi != null
-                ? await App.FirmwareApi.GetFirmwareVersionsAsync()
-                : new List<FirmwareVersionInfo>();
-
-            _cachedFirmwareList = firmwareList;
-            Debug.WriteLine($"[FirmwareUI] API返回 {firmwareList.Count} 条固件版本记录");
-
-            // Step 2: Clear existing device list and rebuild from connected devices
+            // Step 1: 清空缓存与列表，按设备重新查询
+            _firmwareQueries.Clear();
             DeviceList.Clear();
 
             var connectedDevices = App.UsbManager?.ConnectedDevices ?? new List<UsbDeviceInfo>().AsReadOnly();
@@ -2037,62 +2110,107 @@ public partial class SettingsUserControl : UserControl
                     _ => LocalizationService.Instance["Firmware.UnknownDevice"]
                 };
 
-                // Try to get device info (firmware version) from the device.
-                // Skip for update-mode devices — they don't respond to normal commands.
-                string currentVersion = isUpdateMode ? "LocalizationService.Instance[\"Firmware.UpdateMode\"]" : LocalizationService.Instance["DeviceParam.Unknown"];
-                if (!isUpdateMode && App.FirmwareUpdater != null && App.ProtocolService != null)
+                // 读取设备当前固件版本；更新模式下设备不响应普通命令，跳过读取
+                DeviceInfoResponse? deviceInfo = null;
+                if (!isUpdateMode && App.FirmwareUpdater != null)
                 {
-                    var deviceInfo = await App.FirmwareUpdater.GetDeviceInfoAsync(usbDevice, deviceType);
-                    if (deviceInfo != null)
-                    {
-                        currentVersion = deviceInfo.VersionString;
-                        Debug.WriteLine($"[FirmwareUI] 设备 {usbDevice.DeviceKey} 当前版本: {currentVersion}");
-                    }
-                    else
-                    {
+                    deviceInfo = await App.FirmwareUpdater.GetDeviceInfoAsync(usbDevice, deviceType);
+                    if (deviceInfo == null)
                         Debug.WriteLine($"[FirmwareUI] 无法获取设备 {usbDevice.DeviceKey} 的信息");
+                }
+
+                // 更新模式设备用正常模式 VID/PID 查询（接口按正常模式 PID 录入）
+                var lookupVid = isUpdateMode && descriptor != null ? descriptor.NormalMode.Vid : usbDevice.Vid;
+                var lookupPid = isUpdateMode && descriptor != null ? descriptor.NormalMode.Pid : usbDevice.Pid;
+                var query = await GetRecommendedCachedAsync(lookupVid, lookupPid);
+
+                var isBase = deviceType == DeviceType.Base;
+                var mainFirmware = query.IsSuccess
+                    ? (isBase ? query.MainController : FirmwareApiService.SelectSingleComponentFirmware(query.Firmwares))
+                    : null;
+                var bluetoothFirmware = isBase && query.IsSuccess ? query.Bluetooth : null;
+
+                // 严格校验文件配置：基座主控需 2 个（core1/core2），其余组件需 1 个。
+                // 只隐藏配置不合规的那个组件，不影响同一设备的其他组件；
+                // 对用户仅表现为"该组件无更新"，原因写入调试日志
+                if (mainFirmware != null)
+                {
+                    string mainError;
+                    var mainValid = isBase
+                        ? mainFirmware.TryGetMainControllerFiles(out _, out _, out mainError)
+                        : mainFirmware.TryGetSingleFile(out _, out mainError);
+
+                    if (!mainValid)
+                    {
+                        Debug.WriteLine($"[FirmwareUI] {displayName} 主控固件配置异常: {mainError}");
+                        mainFirmware = null;
                     }
                 }
 
-                // For update-mode devices, use normal-mode VID/PID to match firmware
-                // because API firmware entries are registered under normal-mode PIDs.
-                var lookupVid = isUpdateMode && descriptor != null ? descriptor.NormalMode.Vid : usbDevice.Vid;
-                var lookupPid = isUpdateMode && descriptor != null ? descriptor.NormalMode.Pid : usbDevice.Pid;
-                var matchedFirmware = App.FirmwareApi?.FindFirmwareForDevice(firmwareList, lookupVid, lookupPid);
-                Debug.WriteLine($"[FirmwareUI] 固件查找: VID={lookupVid:X4} PID={lookupPid:X4}, 匹配={(matchedFirmware != null ? matchedFirmware.Version : "无")}");
+                if (bluetoothFirmware != null &&
+                    !bluetoothFirmware.TryGetSingleFile(out _, out var bluetoothError))
+                {
+                    Debug.WriteLine($"[FirmwareUI] {displayName} 蓝牙固件配置异常: {bluetoothError}");
+                    bluetoothFirmware = null;
+                }
+
+                var mainVersion = deviceInfo?.VersionString ?? LocalizationService.Instance["DeviceParam.Unknown"];
+                var bluetoothVersion = deviceInfo?.BluetoothVersionString ?? LocalizationService.Instance["DeviceParam.Unknown"];
+
+                var currentVersion = isUpdateMode
+                    ? LocalizationService.Instance["Firmware.UpdateMode"]
+                    : (isBase ? $"{mainVersion} / {bluetoothVersion}" : mainVersion);
+
+                var hasMainUpdate = mainFirmware != null &&
+                                    (isUpdateMode || FirmwareUpdateService.IsNewerVersion(mainVersion, mainFirmware.Version));
+                // 更新模式设备不响应设备信息命令，无法刷蓝牙；蓝牙更新仅在正常模式下提供
+                var hasBluetoothUpdate = bluetoothFirmware != null && !isUpdateMode &&
+                                         (deviceInfo?.IsBluetoothInUpdateMode == true
+                                          || FirmwareUpdateService.IsNewerVersion(bluetoothVersion, bluetoothFirmware.Version));
 
                 string status;
                 Brush buttonBg;
-                string updateDesc = "";
-                // Update-mode devices can always be flashed with available firmware
-                bool hasUpdate = isUpdateMode && matchedFirmware != null;
+                var updateDesc = "";
 
-                if (matchedFirmware != null)
+                if (hasMainUpdate || hasBluetoothUpdate)
                 {
-                    if (!isUpdateMode)
+                    if (!isBase && hasMainUpdate && mainFirmware != null)
                     {
-                        // Normal mode: compare versions
-                        hasUpdate = FirmwareUpdateService.IsNewerVersion(currentVersion, matchedFirmware.Version);
-                    }
-                    if (hasUpdate)
-                    {
-                        status = string.Format(LocalizationService.Instance["Firmware.NewVersion"], matchedFirmware.Version);
-                        buttonBg = updateGradient;
-                        updateDesc = matchedFirmware.UpdateLog;
+                        // 面盘/踏板没有蓝牙芯片，只显示版本号，不加"主控"前缀
+                        status = string.Format(LocalizationService.Instance["Firmware.NewVersion"], mainFirmware.Version);
                     }
                     else
                     {
-                        status = LocalizationService.Instance["Firmware.AlreadyLatest"];
-                        buttonBg = disabledBrush;
+                        // 基座按组件分行显示，避免超出状态列宽（列宽 185px）
+                        var parts = new List<string>();
+                        if (hasMainUpdate && mainFirmware != null)
+                            parts.Add($"{LocalizationService.Instance["Firmware.CompMainController"]} v{mainFirmware.Version}");
+                        if (hasBluetoothUpdate && bluetoothFirmware != null)
+                            parts.Add($"{LocalizationService.Instance["Firmware.CompBluetooth"]} v{bluetoothFirmware.Version}");
+
+                        status = string.Join("\n", parts.Select(part =>
+                            string.Format(LocalizationService.Instance["Firmware.NewVersionComponents"], part)));
                     }
+
+                    buttonBg = updateGradient;
+
+                    var preferChinese = LocalizationService.Instance.CurrentLanguage != "en-US";
+                    var logs = new List<string>();
+                    if (hasMainUpdate && mainFirmware != null)
+                        logs.Add(mainFirmware.GetUpdateLog(preferChinese));
+                    if (hasBluetoothUpdate && bluetoothFirmware != null)
+                        logs.Add(bluetoothFirmware.GetUpdateLog(preferChinese));
+                    updateDesc = string.Join("\n\n", logs.Where(l => !string.IsNullOrWhiteSpace(l)));
                 }
                 else
                 {
-                    status = isUpdateMode ? LocalizationService.Instance["Firmware.NoFirmware"] : LocalizationService.Instance["Firmware.AlreadyLatest"];
+                    // 无可用更新：接口无记录、查询失败、文件配置不合规等一律显示"已是最新版本"，
+                    // 不向用户暴露接口/配置层面的问题
+                    status = LocalizationService.Instance["Firmware.AlreadyLatest"];
                     buttonBg = disabledBrush;
                 }
 
-                Debug.WriteLine($"[FirmwareUI] 设备: {displayName}, 当前版本={currentVersion}, 状态={status}, 可更新={hasUpdate}");
+                Debug.WriteLine($"[FirmwareUI] 设备: {displayName}, 当前版本={currentVersion}, 状态={status}, 主控可更新={hasMainUpdate}, 蓝牙可更新={hasBluetoothUpdate}");
 
                 var deviceItem = new DeviceItem
                 {
@@ -2104,14 +2222,17 @@ public partial class SettingsUserControl : UserControl
                     ButtonBackground = buttonBg,
                     UpdateDescription = updateDesc,
                     UsbDevice = usbDevice,
-                    FirmwareInfo = matchedFirmware,
+                    FirmwareInfo = mainFirmware,
+                    BluetoothFirmwareInfo = bluetoothFirmware,
+                    HasMainControllerUpdate = hasMainUpdate,
+                    HasBluetoothUpdate = hasBluetoothUpdate,
                     DeviceIndex = deviceIndex,
                     DeviceIcon = GetDeviceIcon(deviceType),
                 };
 
-                deviceItem.UpdateCommand = new RelayCommand(param =>
+                deviceItem.UpdateCommand = new RelayCommand(_ =>
                 {
-                    if (hasUpdate)
+                    if (hasMainUpdate || hasBluetoothUpdate)
                         ShowUpdateDialog(deviceItem);
                 });
 
@@ -2149,6 +2270,51 @@ public partial class SettingsUserControl : UserControl
         }
     }
 
+    /// <summary>
+    /// 按 VID/PID 查询推荐固件，同一轮检查内复用结果。
+    /// </summary>
+    private async Task<FirmwareQueryResult> GetRecommendedCachedAsync(int vid, int pid)
+    {
+        var key = $"{vid:X4}:{pid:X4}";
+        if (_firmwareQueries.TryGetValue(key, out var cached))
+            return cached;
+
+        var query = App.FirmwareApi != null
+            ? await App.FirmwareApi.GetRecommendedAsync(vid, pid)
+            : new FirmwareQueryResult
+            {
+                Status = FirmwareQueryStatus.NetworkError,
+                ErrorMessage = "固件服务不可用"
+            };
+
+        _firmwareQueries[key] = query;
+        return query;
+    }
+
+    /// <summary>
+    /// 把更新结果格式化为列表"当前版本"列的显示文本。
+    /// 基座会同时展示主控与蓝牙两个组件的版本。
+    /// </summary>
+    private static string FormatUpdatedVersion(DeviceItem device, FirmwareUpdateResult result)
+    {
+        static string WithPrefix(string version) =>
+            version.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? version : $"v{version}";
+
+        var isBase = device.UsbDevice != null &&
+                     DeviceRegistry.GetDeviceType(device.UsbDevice.Vid, device.UsbDevice.Pid) == DeviceType.Base;
+
+        if (!isBase)
+            return string.IsNullOrWhiteSpace(result.NewVersion) ? device.CurrentVersion : WithPrefix(result.NewVersion);
+
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(result.NewVersion))
+            parts.Add($"{LocalizationService.Instance["Firmware.CompMainController"]} {WithPrefix(result.NewVersion)}");
+        if (!string.IsNullOrWhiteSpace(result.NewBluetoothVersion))
+            parts.Add($"{LocalizationService.Instance["Firmware.CompBluetooth"]} {WithPrefix(result.NewBluetoothVersion)}");
+
+        return parts.Count > 0 ? string.Join(" / ", parts) : device.CurrentVersion;
+    }
+
     // ════════════════════════════════════════════════════════════════
     // 批量固件更新
     // ════════════════════════════════════════════════════════════════
@@ -2169,8 +2335,8 @@ public partial class SettingsUserControl : UserControl
 
     /// <summary>
     /// 批量固件更新流程（通常从异常弹窗跳转而来）：
-    ///   1. 获取/使用已缓存的云端固件列表
-    ///   2. 为每台更新模式下的设备匹配固件
+    ///   1. 按正常模式 VID/PID 查询每台更新模式设备的推荐固件
+    ///   2. 组建设备列表（基座同时包含主控与蓝牙固件）
     ///   3. 按顺序对每台设备执行 StartDeviceUpdateInternalAsync（fromBatch=true）
     ///   4. 全部完成后弹出批量更新结果提示，并刷新设备列表
     /// </summary>
@@ -2178,20 +2344,12 @@ public partial class SettingsUserControl : UserControl
     {
         if (_isFirmwareUpdating) return;
         _isFirmwareUpdating = true;
-        _updateCts = new CancellationTokenSource();
-        var ct = _updateCts.Token;
+        _firmwareUpdateCts = new CancellationTokenSource();
+        var ct = _firmwareUpdateCts.Token;
 
         try
         {
-            // Step 1: 获取云端固件列表
-            var firmwareList = _cachedFirmwareList;
-            if (firmwareList.Count == 0 && App.FirmwareApi != null)
-            {
-                firmwareList = await App.FirmwareApi.GetFirmwareVersionsAsync(ct);
-                _cachedFirmwareList = firmwareList;
-            }
-
-            // Step 2: 为每台设备匹配固件并构建设备列表
+            // Step 1: 为每台设备查询推荐固件并构建更新列表
             var updateList = new List<DeviceItem>();
             var missingFirmwareNames = new List<string>();
             foreach (var device in updateModeDevices)
@@ -2200,28 +2358,56 @@ public partial class SettingsUserControl : UserControl
                 var deviceName = descriptor?.ModelName ?? LocalizationService.Instance["Settings.Device"];
                 var lookupVid = descriptor?.NormalMode.Vid ?? device.Vid;
                 var lookupPid = descriptor?.NormalMode.Pid ?? device.Pid;
-                var matched = App.FirmwareApi?.FindFirmwareForDevice(firmwareList, lookupVid, lookupPid);
-                if (matched != null)
+
+                var query = await GetRecommendedCachedAsync(lookupVid, lookupPid);
+                var isBase = descriptor?.DeviceType == DeviceType.Base;
+                // 批量入口的设备均处于主控更新模式，只能刷主控固件；
+                // 基座蓝牙芯片需设备恢复正常模式后单独更新
+                var mainFirmware = query.IsSuccess
+                    ? (isBase ? query.MainController : FirmwareApiService.SelectSingleComponentFirmware(query.Firmwares))
+                    : null;
+
+                // 严格校验文件配置，不合规时跳过该设备
+                if (mainFirmware != null)
+                {
+                    string configError;
+                    var configValid = isBase
+                        ? mainFirmware.TryGetMainControllerFiles(out _, out _, out configError)
+                        : mainFirmware.TryGetSingleFile(out _, out configError);
+
+                    if (!configValid)
+                    {
+                        Debug.WriteLine($"[FirmwareUI] 批量更新: {deviceName} 固件配置异常: {configError}");
+                        mainFirmware = null;
+                    }
+                }
+
+                if (mainFirmware != null)
                 {
                     // 确保进度标题使用设备型号名称而非设备类别
                     if (!string.IsNullOrEmpty(descriptor?.ModelName))
-                        matched.DeviceName = descriptor.ModelName;
+                        mainFirmware.DeviceName = descriptor.ModelName;
+
+                    var status = string.Format(
+                        LocalizationService.Instance["Firmware.NewVersionComponents"],
+                        $"{LocalizationService.Instance["Firmware.CompMainController"]} v{mainFirmware.Version}");
 
                     updateList.Add(new DeviceItem
                     {
                         Model = descriptor?.ModelName ?? deviceName,
                         SerialNumber = device.SerialNumber,
-                        CurrentVersion = "LocalizationService.Instance[\"Firmware.UpdateMode\"]",
-                        Status = string.Format(LocalizationService.Instance["Firmware.NewVersion"], matched.Version),
+                        CurrentVersion = LocalizationService.Instance["Firmware.UpdateMode"],
+                        Status = status,
                         UsbDevice = device,
-                        FirmwareInfo = matched,
+                        FirmwareInfo = mainFirmware,
+                        HasMainControllerUpdate = true,
                         ButtonBackground = new SolidColorBrush(Color.FromArgb(77, 238, 238, 238))
                     });
                 }
                 else
                 {
                     missingFirmwareNames.Add(deviceName);
-                    Debug.WriteLine($"[FirmwareUI] 批量更新: {deviceName} 无可用固件，跳过");
+                    Debug.WriteLine($"[FirmwareUI] 批量更新: {deviceName} 无可用推荐固件，跳过");
                 }
             }
 
@@ -2277,8 +2463,8 @@ public partial class SettingsUserControl : UserControl
         finally
         {
             _isFirmwareUpdating = false;
-            _updateCts?.Dispose();
-            _updateCts = null;
+            _firmwareUpdateCts?.Dispose();
+            _firmwareUpdateCts = null;
         }
     }
 
@@ -2417,45 +2603,18 @@ public partial class SettingsUserControl : UserControl
     }
 
     /// <summary>
-    /// 输入框边框 Grid 的 SizeChanged 事件处理。
-    /// 根据实际宽度动态计算 Path 几何体，保持左上角和右下角 6px 倒角不变。
-    /// 形状参考检查更新按钮：M{W},5 H11 L5,11 V{H-1} H{W-6} L{W},{H-7} V5 Z
+    /// 个人资料值边框的 SizeChanged 处理：按实际宽高生成几何体，
+    /// 保持左上 / 右下 6px 切角不变。形状参考：M{W},5 H11 L5,11 V{H-1} H6.8 H{W-6} L{W},{H-7} V5 Z
     /// </summary>
-    private void InputBorder_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void ValueBorder_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (sender is not Grid grid) return;
         var w = grid.ActualWidth;
         var h = grid.ActualHeight;
         if (w <= 0 || h <= 0) return;
 
-        // 倒角尺寸固定 6px；左下角有 1.8px 小台阶
+        // 切角尺寸固定 6px
         var geom = $"M{w:F3},5 H11 L5,11 V{h - 1:F3} H6.8 H{w - 6:F3} L{w:F3},{h - 7:F3} V5 Z";
-
-        // 取 Grid 的第一个 Path 子元素
-        foreach (var child in grid.Children)
-        {
-            if (child is System.Windows.Shapes.Path path)
-            {
-                path.Data = Geometry.Parse(geom);
-                break;
-            }
-        }
-    }
-
-    /// <summary>
-    /// 确认/取消按钮边框 Grid 的 SizeChanged 事件处理。
-    /// 根据实际宽度动态计算 Path 几何体，保持两端 6px 倒角不变。
-    /// 原始固定形状：M0 5.78571V27H{W-6}L{W} 21.2143V0H6Z
-    /// </summary>
-    private void ConfirmButtonBg_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (sender is not Grid grid) return;
-        var w = grid.ActualWidth;
-        var h = grid.ActualHeight;
-        if (w <= 0 || h <= 0) return;
-
-        // 两端倒角固定 6×6，水平段占剩余宽度
-        var geom = $"M0,{5.78571:F4} V{h:F4} H{w - 6:F4} L{w:F4},{21.2143:F4} V0 H6 Z";
 
         foreach (var child in grid.Children)
         {

@@ -28,8 +28,9 @@ public static class DeviceRegistry
         {
             ModelName = "A1基座",
             DeviceType = DeviceType.Base,
+            MaxTorqueNm = 4,
             NormalMode = new VidPidPair(0x1A86, 0xFE0C),
-            UpdateMode = new VidPidPair(0x1A86, 0xFE0D),
+            UpdateMode = new VidPidPair(0x3FFF, 0x0001),
         },
         // 后续新增设备在此注册，例如：
         // new DeviceDescriptor

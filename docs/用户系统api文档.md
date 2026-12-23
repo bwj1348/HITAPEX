@@ -128,13 +128,14 @@
 |------|---------|---------|
 | `AUTH_REQUIRED` | 请先登录 | 服务端防御码，正常不对外返回；实际未登录 401 返回 `SYSTEM_UNAUTHORIZED` |
 | `AUTH_EMAIL_TAKEN` | 该邮箱已被注册 | 邮箱已被已激活用户占用 |
-| `AUTH_USERNAME_TAKEN` | 该用户名已被占用 | 用户名被其他用户使用 |
 | `AUTH_USER_NOT_FOUND` | 用户不存在 | 邮箱未注册（verify-otp / resend-otp） |
 | `AUTH_USER_NOT_REGISTERED` | 该用户尚未注册 | login-otp 邮箱未注册 |
 | `AUTH_USER_BLOCKED` | 账号已被禁用 | 用户被管理员封禁 |
 | `AUTH_USER_ALREADY_ACTIVATED` | 用户已激活 | resend-otp 对已激活用户调用 |
-| `AUTH_USER_NOT_ACTIVATED` | 账号尚未激活，请先完成注册 | login-otp 对未激活用户调用 |
-| `AUTH_WRONG_PASSWORD` | 原密码错误 | 修改密码时 currentPassword 不正确 |
+| `AUTH_USER_NOT_ACTIVATED` | 账号尚未激活，请先完成注册 | login-otp 对未激活用户调用 / 密码登录未激活账号 |
+| `AUTH_INVALID_CREDENTIALS` | 邮箱或密码错误 | 密码登录：邮箱未注册 / 用户名作 identifier / 密码错误（三者统一，防枚举） |
+| `AUTH_WRONG_PASSWORD` | 原密码错误 | 修改密码 / 换绑邮箱时 password 不正确 |
+| `AUTH_SAME_EMAIL` | 新邮箱不能与当前邮箱相同 | 换绑邮箱时新邮箱与当前邮箱一致 |
 
 ### 验证码
 
@@ -219,6 +220,17 @@ JWT token 由登录/验证码验证接口返回。
 > **JSON 命名约定**：所有字段为 **camelCase**。WPF 端用 `System.Text.Json` 配 `JsonNamingPolicy.CamelCase`，或 Newtonsoft 的 `CamelCasePropertyNamesContractResolver`，可直接反序列化为 PascalCase 属性。
 >
 > **可空性**：下表标 `?` 的字段在数据库可空或来自 populate（未 populate 时不出现该 key，而非 `null`）。客户端反序列化时应把这类字段当 nullable。
+
+### User
+
+用户账号。账号唯一标识是 **`uid`**（注册时服务端自动生成的 8 位纯数字，不可修改）；`username` 只是可重复的昵称，`email` 是登录凭证。
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `username` | string | 昵称，2-20 个字符，**可重复**，可通过 update-me 修改 |
+| `email` | string | 登录邮箱，全局唯一 |
+| `uid` | string | 8 位纯数字唯一标识，注册时自动生成，**不可修改**；需要区分用户时（如预设作者）一律用它 |
+| `image` | Media \| null | 头像（需 populate 才出现） |
 
 ### UserProfile
 
@@ -312,16 +324,15 @@ POST /api/auth/local/register-otp
 ```json
 {
   "email": "user@example.com",
-  "username": "myusername",
-  "password": "mypassword"
+  "username": "myusername"
 }
 ```
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | email | string | 是 | 邮箱地址 |
-| username | string | 是 | 用户名，2-20 个字符，全局唯一 |
-| password | string | 是 | 密码，至少 8 位，字符不限 |
+| username | string | 是 | 用户名（昵称），2-20 个字符，可重复 |
+| password | string | 否 | 密码，至少 8 位。**新注册流程在"获取验证码"阶段不传**（密码后移到 1.2 激活时提交）；传了则立即入库（兼容旧客户端） |
 
 **成功响应**：
 
@@ -332,7 +343,8 @@ POST /api/auth/local/register-otp
     "user": {
       "id": 1,
       "email": "user@example.com",
-      "username": "myusername"
+      "username": "myusername",
+      "uid": "12345678"
     },
     "message": "注册成功，验证码已发送"
   },
@@ -344,17 +356,16 @@ POST /api/auth/local/register-otp
 
 | code | message | 触发条件 |
 |------|---------|---------|
-| `VALIDATION_FIELD_MISSING` | 请填写完整的注册信息 | email / username / password 有缺失 |
+| `VALIDATION_FIELD_MISSING` | 请填写完整的注册信息 | email / username 有缺失 |
 | `VALIDATION_EMAIL_FORMAT` | 邮箱格式不正确 | email 不符合格式 |
 | `VALIDATION_USERNAME_LENGTH` | 用户名需 2-20 个字符 | 用户名长度越界 |
 | `VALIDATION_USERNAME_FORMAT` | 用户名只能包含中文、字母、数字、下划线和连字符 | 用户名含非法字符 |
-| `VALIDATION_PASSWORD_LENGTH` | 密码至少 8 位 | 密码长度不足 8 位 |
+| `VALIDATION_PASSWORD_LENGTH` | 密码至少 8 位 | 传入 password 且长度不足 8 位 |
 | `AUTH_EMAIL_TAKEN` | 该邮箱已被注册 | 邮箱已被已激活用户占用 |
-| `AUTH_USERNAME_TAKEN` | 该用户名已被占用 | 用户名被其他用户使用 |
 | `SYSTEM_ROLE_MISSING` | 未找到默认角色配置 | 服务端未配置 authenticated 角色（status=500） |
 | `OTP_SEND_FAILED` | 验证码发送失败，请稍后重试 | 邮件服务异常 |
 
-> **说明**：注册成功后用户状态为"未激活"，系统会向邮箱发送 6 位数字验证码，有效期 **10 分钟**。
+> **说明**：注册成功后用户状态为"未激活"，系统会向邮箱发送 6 位数字验证码，有效期 **10 分钟**。当前注册 UI 的输入顺序为：邮箱 → 用户名 → 验证码（获取按钮）→ 密码 → 确认密码 → 注册——**"获取验证码"只需邮箱 + 用户名**，密码在点"注册"时随 1.2 一起提交；取码后又修改了用户名输入框的，以注册时提交的为准（见 1.2 的 `username` 字段）。
 
 ---
 
@@ -369,7 +380,9 @@ POST /api/auth/verify-otp
 ```json
 {
   "email": "user@example.com",
-  "code": "123456"
+  "code": "123456",
+  "password": "mypassword",
+  "username": "myusername"
 }
 ```
 
@@ -377,6 +390,8 @@ POST /api/auth/verify-otp
 |------|------|------|------|
 | email | string | 是 | 邮箱地址 |
 | code | string | 是 | 6 位数字验证码（**字符串类型，别传数字**，否则后端报 500） |
+| password | string | 条件 | **注册激活时**：注册未传密码则必填（≥8 位）；已传过或验码登录时不传。多传无副作用（登录分支忽略） |
+| username | string | 否 | **注册激活时**生效：取码后又改了用户名，以此处提交的为准；验码登录时忽略 |
 
 **成功响应**：
 
@@ -388,7 +403,8 @@ POST /api/auth/verify-otp
     "user": {
       "id": 1,
       "email": "user@example.com",
-      "username": "myusername"
+      "username": "myusername",
+      "uid": "12345678"
     },
     "message": "激活成功"
   },
@@ -407,11 +423,17 @@ POST /api/auth/verify-otp
 | code | message | 触发条件 |
 |------|---------|---------|
 | `VALIDATION_OTP_MISSING` | 请输入邮箱和验证码 | email 或 code 缺失 |
+| `VALIDATION_FIELD_MISSING` | 请填写完整的信息 | 激活时账号无密码且未传 password（`details.fields = ["password"]`） |
+| `VALIDATION_PASSWORD_LENGTH` | 密码至少 8 位 | 激活时传入的 password 长度不足 |
+| `VALIDATION_USERNAME_LENGTH` | 用户名需 2-20 个字符 | 激活时传入的 username 长度越界 |
+| `VALIDATION_USERNAME_FORMAT` | 用户名只能包含中文、字母、数字、下划线和连字符 | 激活时传入的 username 含非法字符 |
 | `AUTH_USER_NOT_FOUND` | 用户不存在 | 邮箱未注册 |
 | `AUTH_USER_BLOCKED` | 账号已被禁用 | 用户被管理员封禁 |
 | `OTP_INVALID` | 验证码错误 | 验证码不匹配 |
 | `OTP_MAX_ATTEMPTS` | 验证码错误次数过多，请重新获取 | 连续错码达 10 次，验证码已作废（status=400） |
 | `OTP_EXPIRED` | 验证码已过期 | 超过 10 分钟有效期 |
+
+> **激活分支的验证码不烧机制**：password / username 校验失败抛错发生在验证码清空**之前**——补上正确字段后用**同一个码**重试即可，无需重新获取。
 
 > **安全限制**：同一验证码连续输错 **10 次**即作废，需调用 [1.3 重发](#13-重发注册验证码) 重新获取。成功验证或重新发码都会重置计数。
 
@@ -501,7 +523,7 @@ POST /api/auth/login-otp
 
 ---
 
-## 三、密码登录（Strapi 原生）
+## 三、密码登录
 
 ```
 POST /api/auth/local
@@ -518,7 +540,7 @@ POST /api/auth/local
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| identifier | string | 是 | 邮箱（也可用用户名） |
+| identifier | string | 是 | **仅支持邮箱**。username 已可重复，传用户名登录一律返回 `AUTH_INVALID_CREDENTIALS` |
 | password | string | 是 | 密码 |
 
 **成功响应**：
@@ -534,14 +556,25 @@ POST /api/auth/local
       "username": "myusername",
       "email": "user@example.com",
       "createdAt": "2026-08-10T12:00:00.000Z",
-      "updatedAt": "2026-08-10T12:00:00.000Z"
+      "updatedAt": "2026-08-10T12:00:00.000Z",
+      "publishedAt": "2026-08-10T12:00:00.000Z",
+      "uid": "12345678"
     }
   },
   "message": "请求成功"
 }
 ```
 
-> **说明**：此接口要求用户已是 `confirmed` 状态才能登录成功。
+**错误示例**：
+
+| code | message | 触发条件 |
+|------|---------|---------|
+| `VALIDATION_FIELD_MISSING` | 请填写完整的信息 | identifier 或 password 缺失 |
+| `AUTH_INVALID_CREDENTIALS` | 邮箱或密码错误 | 邮箱未注册 / 传用户名作 identifier / 密码错误（三者统一返回，防账号枚举） |
+| `AUTH_USER_BLOCKED` | 账号已被禁用 | 用户被管理员封禁 |
+| `AUTH_USER_NOT_ACTIVATED` | 账号尚未激活，请先完成注册 | 未完成注册激活流程的账号 |
+
+> **说明**：此接口要求用户已是 `confirmed` 状态才能登录成功；返回的 JWT 携带 `token_version`，改密/重置密码后同其他登录方式一样立即作废。
 >
 > **限流**：按 `IP + identifier(账号)` 每分钟 **60** 次。同一账号 1 分钟内尝试超过 60 次会触发 `SYSTEM_RATE_LIMITED`(429),换 IP 无效,只能等窗口过期或换账号。这是为了防字典攻击——攻击者即便用大量 IP,对单一账号的尝试频率也被卡死。
 
@@ -569,7 +602,8 @@ POST /api/auth/refresh-token
     "user": {
       "id": 1,
       "email": "user@example.com",
-      "username": "myusername"
+      "username": "myusername",
+      "uid": "12345678"
     }
   },
   "message": "请求成功"
@@ -612,7 +646,7 @@ GET /api/users/me
 Authorization: Bearer <jwt_token>
 ```
 
-**成功响应**：
+**成功响应**（默认、不带 populate 参数时的真实字段）：
 
 ```json
 {
@@ -622,19 +656,17 @@ Authorization: Bearer <jwt_token>
     "documentId": "a1b2c3d4-...",
     "username": "myusername",
     "email": "user@example.com",
-    "image": null,
-    "role": { "id": 1, "name": "Authenticated", ... },
-    "user_profile": { ... },
-    "user_devices": [ ... ],
-    "purchase_records": [ ... ],
-    "user_presets": [ ... ]
+    "createdAt": "2026-08-10T12:00:00.000Z",
+    "updatedAt": "2026-08-10T12:00:00.000Z",
+    "publishedAt": "2026-08-10T12:00:00.000Z",
+    "uid": "12345678"
   },
   "message": "请求成功"
 }
 ```
 
 > **说明**：
-> - 顶层字段总是返回；关联字段（`user_profile` / `user_devices` / `purchase_records` / `user_presets`）**默认不返回**，需用 populate 查询参数显式拉取。
+> - 顶层字段总是返回；关联/媒体字段（`image`、`role`、`user_profile` / `user_devices` / `purchase_records` / `user_presets`）**默认不返回**（整个 key 不出现，不是 null），需用 populate 查询参数显式拉取。
 > - 拉全部关联：`GET /api/users/me?populate=*`
 > - 拉指定关联：`GET /api/users/me?populate[0]=user_profile&populate[1]=user_devices`
 > - 二级关联（如 device.product、purchase_record.product_model）需深层 populate 语法：`?populate[deep]=2`（若服务端未开 deep populate 则用具体路径）。
@@ -662,7 +694,7 @@ PUT /api/auth/update-me
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|:---:|------|
-| username | string | 否 | 新用户名（全局唯一） |
+| username | string | 否 | 新用户名（昵称，可重复） |
 | image | File | 否 | 头像文件（二进制） |
 
 **前端示例**：
@@ -691,7 +723,7 @@ await fetch('/api/auth/update-me', {
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|:---:|------|
-| username | string | 是 | 新用户名（全局唯一） |
+| username | string | 是 | 新用户名（昵称，可重复） |
 
 > 至少传一个字段：multipart 可传 `username` 或 `image`（或同时），JSON 仅 `username`。
 
@@ -704,7 +736,6 @@ await fetch('/api/auth/update-me', {
 | `VALIDATION_NO_FIELDS` | 请提供需要修改的字段 | username 和 image 都没传 |
 | `VALIDATION_USERNAME_LENGTH` | 用户名需 2-20 个字符 | 用户名长度越界 |
 | `VALIDATION_USERNAME_FORMAT` | 用户名只能包含中文、字母、数字、下划线和连字符 | 用户名含非法字符 |
-| `AUTH_USERNAME_TAKEN` | 该用户名已被占用 | 用户名被其他用户使用 |
 | `AVATAR_TOO_LARGE` | 头像文件不能超过 5MB | 上传文件超 5MB |
 | `AVATAR_TYPE_INVALID` | 头像仅支持 JPG、PNG、WebP、GIF 格式 | mimetype 不在允许列表 |
 
@@ -717,6 +748,7 @@ await fetch('/api/auth/update-me', {
     "id": 1,
     "username": "newusername",
     "email": "user@example.com",
+    "uid": "12345678",
     "image": {
       "id": 5,
       "documentId": "xxxxxxxxxxxxxxxxxxxxxxxx",
@@ -744,6 +776,119 @@ await fetch('/api/auth/update-me', {
   "message": "请求成功"
 }
 ```
+
+### 6.2 换绑邮箱
+
+两屏式流程：**当前密码确认身份 → 新邮箱验证码确认所有权**。三个端点均需登录（JWT）。
+
+```
+第一屏：输入当前密码 → ① verify-password
+第二屏：输入新邮箱 → ② send-code → 邮箱收码 → 输入验证码 → ③ confirm → 换绑完成
+```
+
+#### ① 校验当前密码（第一屏"继续"）
+
+```
+POST /api/auth/change-email/verify-password
+```
+
+**请求头**：`Authorization: Bearer <jwt_token>`
+
+**请求体**：
+
+```json
+{ "password": "mypassword" }
+```
+
+**成功响应**：
+
+```json
+{ "success": true, "data": { "message": "身份验证通过" }, "message": "请求成功" }
+```
+
+| code | 触发条件 |
+|------|---------|
+| `VALIDATION_FIELD_MISSING` | password 缺失 |
+| `AUTH_WRONG_PASSWORD` | 密码与当前密码不符 |
+
+> 本端点仅做即时反馈（UX）。真正的服务端强制校验点在 ② —— 未通过 ② 的密码校验，无法触发发码。
+
+#### ② 发送新邮箱验证码（第二屏"获取验证码"）
+
+```
+POST /api/auth/change-email/send-code
+```
+
+**请求体**：
+
+```json
+{ "password": "mypassword", "new_email": "new@example.com" }
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|:---:|------|
+| password | string | 是 | 当前密码（**服务端强制校验**，客户端不可绕过） |
+| new_email | string | 是 | 要绑定的新邮箱 |
+
+**成功响应**：
+
+```json
+{ "success": true, "data": { "message": "验证码已发送至新邮箱" }, "message": "请求成功" }
+```
+
+| code | 触发条件 |
+|------|---------|
+| `VALIDATION_FIELD_MISSING` | password / new_email 缺失 |
+| `VALIDATION_EMAIL_FORMAT` | 新邮箱格式不正确 |
+| `AUTH_WRONG_PASSWORD` | 密码错误 |
+| `AUTH_SAME_EMAIL` | 新邮箱与当前邮箱相同 |
+| `AUTH_EMAIL_TAKEN` | 新邮箱已被**任何**账号占用（含未激活账号，注册时的覆盖语义不适用于换绑） |
+| `OTP_COOLDOWN` | 距上次发码不足 60 秒（冷却与注册/登录/重置共享），`details.retry_after` 为剩余秒数 |
+| `OTP_SEND_FAILED` | 邮件发送失败 |
+
+> 验证码 6 位数字，10 分钟有效，发往**新邮箱**；连续错 10 次作废。
+
+#### ③ 确认换绑（第二屏"确认"）
+
+```
+POST /api/auth/change-email/confirm
+```
+
+**请求体**：
+
+```json
+{ "code": "123456" }
+```
+
+> 绑定目标以服务端记录的待绑邮箱为准（② 时落库），**不**接受客户端二次传邮箱——码与邮箱是一一绑定的。
+
+**成功响应**：
+
+```json
+{
+  "success": true,
+  "data": {
+    "user": { "id": 1, "email": "new@example.com", "username": "myusername", "uid": "12345678" },
+    "message": "邮箱换绑成功"
+  },
+  "message": "请求成功"
+}
+```
+
+| code | 触发条件 |
+|------|---------|
+| `VALIDATION_FIELD_MISSING` | code 缺失 |
+| `OTP_INVALID` | 验证码错误 / 无待绑邮箱 |
+| `OTP_EXPIRED` | 验证码超过 10 分钟 |
+| `OTP_MAX_ATTEMPTS` | 连续错码达 10 次，验证码作废 |
+| `AUTH_EMAIL_TAKEN` | 发码到确认之间新邮箱被注册（竞态复查） |
+
+**换绑后的行为（重要）**：
+
+- **会话保持**：不强制重新登录，现有 JWT 全部继续有效（换绑属资料变更，不是凭证泄露响应）。客户端应立即用 ③ 响应里的 `user.email` 更新本地存储与展示
+- **旧邮箱立即释放**：原邮箱可被新用户注册；原主人用它登录/OTP 登录将分别返回 `AUTH_INVALID_CREDENTIALS` / `AUTH_USER_NOT_REGISTERED`
+- **旧邮箱会收到通知邮件**（"邮箱已从 X 更换为 Y，非本人操作请联系客服"）——误操作/他人操作的感知兜底
+- 密码、uid、username、预设等一切资料不变；后续密码登录/OTP 登录/忘记密码均以新邮箱为凭证
 
 ---
 
@@ -783,7 +928,8 @@ POST /api/auth/change-password
     "user": {
       "id": 1,
       "username": "myusername",
-      "email": "user@example.com"
+      "email": "user@example.com",
+      "uid": "12345678"
     }
   },
   "message": "请求成功"
@@ -1092,7 +1238,7 @@ POST /api/user-presets/import
   "success": true,
   "data": {
     "config_data": { "force": 90, "angle": 360 },
-    "owner": { "username": "极速车神" }
+    "owner": { "username": "极速车神", "uid": "12345678" }
   },
   "message": "请求成功"
 }
@@ -1101,7 +1247,8 @@ POST /api/user-presets/import
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `data.config_data` | object | 导入时刻的预设内容，**结构由客户端约定** |
-| `data.owner.username` | string \| null | 作者用户名（用于展示"来自 xxx"） |
+| `data.owner.username` | string \| null | 作者用户名（用于展示"来自 xxx"；用户名可重复，仅展示用） |
+| `data.owner.uid` | string \| null | 作者 uid（8 位数字，需要唯一区分作者时用它） |
 
 **快照语义（重要）**：
 

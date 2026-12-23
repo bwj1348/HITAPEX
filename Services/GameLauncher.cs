@@ -55,7 +55,7 @@ public static class GameLauncher
                     UseShellExecute = true
                 });
                 game.LastLaunchTime = DateTime.Now;
-                _ = StartTelemetryAsync(game);
+                _ = TelemetryAutoStartService.EnsureStartedAsync(game);
                 return true;
             }
             catch (Exception ex)
@@ -82,7 +82,7 @@ public static class GameLauncher
                     UseShellExecute = true
                 });
                 game.LastLaunchTime = DateTime.Now;
-                _ = StartTelemetryAsync(game);
+                _ = TelemetryAutoStartService.EnsureStartedAsync(game);
                 return true;
             }
             catch (Exception ex)
@@ -92,56 +92,5 @@ public static class GameLauncher
             }
         }
         return false;
-    }
-
-    /// <summary>
-    /// 延迟 5 秒后启动遥测数据采集（给游戏加载时间）。
-    /// 启动失败时立即开启自动重试：每隔 5 秒重新调用 StartTelemetry，
-    /// 直至成功；游戏进程全部退出则停止重试。
-    /// </summary>
-    private static async Task StartTelemetryAsync(GameItem game)
-    {
-        var telemetryService = App.TelemetryService;
-        if (telemetryService == null) return;
-
-        if (!int.TryParse(game.SteamId, out var steamAppId))
-        {
-            Debug.WriteLine($"[GameLauncher] 无法解析 SteamId: {game.SteamId}");
-            return;
-        }
-
-        if (!Enum.IsDefined(typeof(TelemetryAPI.GameId), steamAppId) && steamAppId != 0)
-        {
-            Debug.WriteLine($"[GameLauncher] GameId={steamAppId} 不在 TelemetrySDK 支持列表中");
-            return;
-        }
-
-        await Task.Delay(5000);
-
-        try
-        {
-            while (!telemetryService.Start(steamAppId))
-            {
-                // 启动失败：输出 SDK 诊断信息（错误码 + 中文消息），5 秒后自动重试
-                var errorCode = telemetryService.LastStartErrorCode;
-                var errorMsg = telemetryService.LastStartErrorMessage;
-                Debug.WriteLine($"[GameLauncher] 遥测启动失败，5 秒后自动重试: {game.Name} (GameId={steamAppId}), Err={errorCode}({(int)errorCode}), Msg={errorMsg}");
-
-                // 游戏进程已全部退出 → 重试无意义，停止
-                if (!telemetryService.IsGameProcessRunning(steamAppId))
-                {
-                    Debug.WriteLine($"[GameLauncher] 游戏 {game.Name} 进程已退出，停止遥测自动重试");
-                    return;
-                }
-
-                await Task.Delay(5000);
-            }
-
-            Debug.WriteLine($"[GameLauncher] 遥测启动成功: {game.Name} (GameId={steamAppId})");
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[GameLauncher] 遥测启动异常: {ex.Message}");
-        }
     }
 }

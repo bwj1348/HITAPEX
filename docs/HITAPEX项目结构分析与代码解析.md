@@ -420,9 +420,9 @@ while (!token.IsCancellationRequested)
 
 #### 5.1.6 固件升级（FirmwareUpdateService）
 
-基于协议 0x80xx 命令族实现完整升级流程（配合 `docs/固件版本接口.md` 的 API 版本比对）：
+基于协议 0x80xx 命令族实现完整升级流程（配合 `docs/固件功能客户端对接文档.md` 的推荐固件接口做版本比对）：
 
-**状态机**：`FirmwareUpdatePhase` 共 11 个阶段 —— `Idle → CheckingMode → SwitchingToUpdateMode → WaitingForUpdateModeDevice → StartingUpdate → TransferringData → CompletingUpdate → WaitingForNormalModeDevice → Success/Failed/Cancelled`，进度通过 `FirmwareUpdateProgress`（含 ProgressPercent 计算）事件上抛 UI。
+**状态机**：`FirmwareUpdatePhase` 共 11 个阶段 —— `Idle → CheckingMode → SwitchingToUpdateMode → WaitingForUpdateModeDevice / WaitingForBluetoothUpdateMode → StartingUpdate → TransferringData → CompletingUpdate → Success/Failed/Cancelled`，进度通过 `FirmwareUpdateProgress`（含 ComponentName / ComponentIndex / ComponentCount 与整体 ProgressPercent）事件上抛 UI。
 
 **升级流程**（UpdateFirmwareAsync，FirmwareUpdateService.cs:212-435）：
 
@@ -430,10 +430,12 @@ while (!token.IsCancellationRequested)
 2. **切换模式**：非更新模式时发送切换命令帧（`[0xF3F3/0xF4F4, 0x2026]`），随后注册 `_deviceWaiters["update_mode"]` 等待者，`Task.WhenAny(waiter, 10s)` 等待设备**以更新模式重新枚举连接**（连接事件 `OnDeviceConnected` 唤醒）—— 这是固件升级与设备发现的联动点；
 3. **更新开始**：`BuildUpdateStartCommand`（`[0x80,0x01,devCmdLE]`）→ 3s 超时无应答则重发一次；`ParseUpdateStartResponse` 校验 `0xC0 0x01`，status=3 报"擦除 FLASH 失败"；
 4. **分包传输**：每包最多 54 字节（`MaxFirmwareChunkSize=54`），帧布局 `[0x80,0x00,devCmd,index(4B LE),len(2B LE),data...]`；每包 `SendCommandAsync` 1500ms 超时，**超时仍继续下一包**（协议要求），但连续超时 ≥10 次中止（`MaxConsecutiveTimeouts=10`）；`ParseFirmwareDataResponse` 回读设备"已收到字节数"仅作日志；
-5. **完成**：`BuildUpdateCompleteCommand`（`[0x80,0x03,devCmd]`）→ 5s 超时重发一次；status：0=成功，1=长度不对，2=校验不对，3=擦除失败；成功后等待设备重启回正常模式（再次联动等待者）；
+5. **完成**：`BuildUpdateCompleteCommand`（`[0x80,0x03,devCmd]`）→ 5s 超时重发一次；status：0=成功，1=长度不对，2=校验不对，3=擦除失败；回复 0 即视为更新完成（协议规定设备随后自行复位），UI 侧延迟刷新列表；
 6. **取消**：`CancelUpdate()` 取消 `_currentUpdateCts`；`IsUpdating` 全局单飞。
 
-**设备命令码**（L114-121）：面盘 0x7913、踏板 0x7A14、切换命令 0xF3F3/0xF4F4；蓝牙 0x7711、主控双核 0x5634/0x7812 常量已声明但**未接入流程**（`GetDeviceCommandForVid` 对非踏板一律返回 0x7913）—— 基座主控/蓝牙升级属未完成功能。
+**设备命令码**：面盘 0x7913、踏板 0x7A14、切换命令 0xF3F3/0xF4F4；基座蓝牙 0x7711（切换命令 0xF2F2）、主控核心1 0x5634、核心2 0x7812（切换命令 0xF0F0）。
+
+**基座升级**（UpdateBaseFirmwareAsync）：同一行设备串行刷写两个组件组 —— ① 蓝牙芯片：发 `0xF2F2+0x2026` 后轮询设备信息包 offset 28（0xF0）确认进入 BOOT；② 主控芯片：发 `0xF0F0+0x2026` 等待基座以更新模式 PID 重连，核心1走"开始→数据→完成"，核心2按协议 6.3 无开始命令，仅"数据→完成"。整体进度按组件数与包数折算，避免进度条回退。
 
 #### 5.1.7 自定义控件（Controls/）
 
@@ -992,12 +994,12 @@ Slider 拖动 → code-behind 值变更 → _isPresetModified=true（未保存�
 | H2 | **应答无命令码校验**：任意到达数据即完成挂起 TCS | DeviceProtocolService.cs:94-100 | 设备主动上报（协议 §2 明确）会"偷走"应答 | 应答匹配时校验帧头命令码与期望值 |
 | H3 | **同设备并发命令互相覆盖**：`_pendingCommands[deviceKey]=tcs` 索引赋值 | DeviceProtocolService.cs:284 | 并发请求先者只能等超时 | 改为每设备命令队列或命令码+序列号匹配 |
 | H4 | **旧通道未 Dispose（句柄泄漏）** | UsbSerialManager.cs:339-342 | 异常重连路径 SerialPort 句柄悬空到 GC | 摘除通道后显式 Disconnect + Dispose |
-| H5 | **基座主控/蓝牙固件升级未接入**：非踏板一律用面盘命令码 0x7913 | FirmwareUpdateService.cs:163-167 | 基座升级会发错命令码 | 按 VID 补全命令码映射（0xF0F0/0x5634/0x7812/0x7711） |
+| H5 | ~~基座主控/蓝牙固件升级未接入~~ **已实现**：`UpdateBaseFirmwareAsync` 串行刷写蓝牙 0x7711 与主控 0x5634/0x7812 | FirmwareUpdateService.cs | — | 协议 6.3 未定义核心2"更新开始"命令，已按文档跳过 |
 | H6 | 串口读循环 `Task.Delay(1)` 轮询自旋 | DeviceSerialChannel.cs:204-207 | 多设备时 CPU 空转 | 放大间隔或事件驱动（DataReceived） |
 | H7 | `DeviceLogger` 仅 Debug.WriteLine，与 `docs/USB串口通信模块说明.md` 宣称的文件日志/内存队列不符 | DeviceLogger.cs | Release 零可观测性 | 接入 Serilog/NLog 或实现文档所述能力 |
 | H8 | HID 通道键 VID:PID 唯一，同型号双设备互相覆盖 | HidService.cs:109 | 双设备场景失效 | 键中加入序列号 |
 | H9 | `UsbDeviceInfo.State` 无 volatile/锁，多线程读写 | UsbSerialManager.cs:206 等 | 理论脏读 | 状态字段 volatile 或锁保护 |
-| H10 | `FirmwareUpdateService._updateLock` 声明未使用，`IsUpdating` 检查非原子 | FirmwareUpdateService.cs:95,218 | 并发升级互相覆盖 CTS | 用 lock 或 Interlocked 保护 |
+| H10 | `FirmwareUpdateService.IsUpdating` 检查非原子 | FirmwareUpdateService.cs | 并发升级互相覆盖 CTS | 用 lock 或 Interlocked 保护 |
 
 ### 8.2 数据/API 层
 

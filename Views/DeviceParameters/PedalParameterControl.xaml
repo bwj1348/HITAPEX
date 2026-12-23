@@ -733,45 +733,41 @@
                         <TextBlock Grid.Column="0" x:Name="ClutchDeadZoneLeftLabel" Text="0%" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold" FontFamily="{StaticResource OrbitronFont}" VerticalAlignment="Center" />
                         <Grid Grid.Column="1" Margin="0" VerticalAlignment="Center">
                             <Viewbox Height="24" Stretch="Fill">
-                                <Canvas x:Name="DeadZoneTrackCanvas" Width="227" Height="24" SnapsToDevicePixels="True">
+                                <Canvas x:Name="DeadZoneTrackCanvas" Width="227" Height="24">
                                     <!-- SVG 轨迹背景 -->
-                                    <Path Data="M107 0L105 3H107L109 0H107Z" Fill="#EEEEEE" Canvas.Top="10.5"/>
-                                    <Path Data="M112 0L110 3H112L114 0H112Z" Fill="#EEEEEE" Canvas.Top="10.5"/>
-                                    <Path Data="M117 0L115 3H117L119 0H117Z" Fill="#EEEEEE" Canvas.Top="10.5"/>
-                                    <Path Data="M100 0H0L0.00137329 3H98L100 0Z" Fill="#EEEEEE" Canvas.Top="10.5"/>
-                                    <Path Data="M227 0H126L124 3H227V0Z" Fill="#EEEEEE" Canvas.Top="10.5"/>
+                                    <Path Data="M108 0L105 5H107L110 0Z" Fill="#EEEEEE" Canvas.Top="9.5"/>
+                                    <Path Data="M112 0L109 5H111L114 0Z" Fill="#EEEEEE" Canvas.Top="9.5"/>
+                                    <Path Data="M116 0L113 5H115L118 0Z" Fill="#EEEEEE" Canvas.Top="9.5"/>
 
-                                    <!-- 左侧进度覆盖（从左到右渐变） -->
-                                    <Rectangle x:Name="ClutchDeadZoneLeftProgress" Canvas.Left="0" Canvas.Top="10.5"
-                                               Width="0" Height="3">
-                                        <Rectangle.Fill>
-                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <!-- 轨道填充：渐变终点由代码按死区位置更新，终点之外保持轨道灰色 -->
+                                    <Path x:Name="ClutchDeadZoneLeftTrack" Canvas.Top="9.5" Data="M96.55 0H2.57C1.15 0 0 1.12 0 2.5C0 3.88 1.15 5 2.57 5H93.66L96.55 0Z">
+                                        <Path.Fill>
+                                            <LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="0,0">
                                                 <GradientStop Color="#997800" Offset="0"/>
                                                 <GradientStop Color="#FFC800" Offset="1"/>
+                                                <GradientStop Color="#EEEEEE" Offset="1"/>
                                             </LinearGradientBrush>
-                                        </Rectangle.Fill>
-                                    </Rectangle>
-
-                                    <!-- 右侧进度覆盖（从右到左渐变） -->
-                                    <Rectangle x:Name="ClutchDeadZoneRightProgress" Canvas.Left="227" Canvas.Top="10.5"
-                                               Width="0" Height="3">
-                                        <Rectangle.Fill>
-                                            <LinearGradientBrush StartPoint="1,0" EndPoint="0,0">
+                                        </Path.Fill>
+                                    </Path>
+                                    <Path x:Name="ClutchDeadZoneRightTrack" Canvas.Top="9.5" Data="M224.43 0H129.42L126.34 5H224.43C225.85 5 227 3.88 227 2.5C227 1.12 225.85 0 224.43 0Z">
+                                        <Path.Fill>
+                                            <LinearGradientBrush MappingMode="Absolute" StartPoint="227,0" EndPoint="227,0">
                                                 <GradientStop Color="#997800" Offset="0"/>
                                                 <GradientStop Color="#FFC800" Offset="1"/>
+                                                <GradientStop Color="#EEEEEE" Offset="1"/>
                                             </LinearGradientBrush>
-                                        </Rectangle.Fill>
-                                    </Rectangle>
+                                        </Path.Fill>
+                                    </Path>
 
                                     <!-- 左侧滑块 -->
-                                    <Ellipse x:Name="ClutchDeadZoneLeftThumb" Width="9" Height="9"
+                                    <Ellipse x:Name="ClutchDeadZoneLeftThumb" Width="15" Height="15"
                                              Fill="#FFC800" Cursor="Hand"
-                                             Canvas.Left="-4.5" Canvas.Top="7.5"/>
+                                             Canvas.Left="-7.5" Canvas.Top="4.5"/>
 
                                     <!-- 右侧滑块 -->
-                                    <Ellipse x:Name="ClutchDeadZoneRightThumb" Width="9" Height="9"
+                                    <Ellipse x:Name="ClutchDeadZoneRightThumb" Width="15" Height="15"
                                              Fill="#FFC800" Cursor="Hand"
-                                             Canvas.Left="222.5" Canvas.Top="7.5"/>
+                                             Canvas.Left="219.5" Canvas.Top="4.5"/>
                                 </Canvas>
                             </Viewbox>
                         </Grid>
@@ -1153,45 +1149,41 @@
                         <TextBlock Grid.Column="0" x:Name="BrakeDeadZoneLeftLabel" Text="0%" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold" FontFamily="{StaticResource OrbitronFont}" VerticalAlignment="Center" />
                         <Grid Grid.Column="1" Margin="0" VerticalAlignment="Center">
                             <Viewbox Height="24" Stretch="Fill">
-                                <Canvas x:Name="BrakeDeadZoneTrackCanvas" Width="227" Height="24" SnapsToDevicePixels="True">
+                                <Canvas x:Name="BrakeDeadZoneTrackCanvas" Width="227" Height="24">
                                     <!-- SVG 轨迹背景 -->
-                                    <Path Data="M107 0L105 3H107L109 0H107Z" Fill="#EEEEEE" Canvas.Top="10.5"/>
-                                    <Path Data="M112 0L110 3H112L114 0H112Z" Fill="#EEEEEE" Canvas.Top="10.5"/>
-                                    <Path Data="M117 0L115 3H117L119 0H117Z" Fill="#EEEEEE" Canvas.Top="10.5"/>
-                                    <Path Data="M100 0H0L0.00137329 3H98L100 0Z" Fill="#EEEEEE" Canvas.Top="10.5"/>
-                                    <Path Data="M227 0H126L124 3H227V0Z" Fill="#EEEEEE" Canvas.Top="10.5"/>
+                                    <Path Data="M108 0L105 5H107L110 0Z" Fill="#EEEEEE" Canvas.Top="9.5"/>
+                                    <Path Data="M112 0L109 5H111L114 0Z" Fill="#EEEEEE" Canvas.Top="9.5"/>
+                                    <Path Data="M116 0L113 5H115L118 0Z" Fill="#EEEEEE" Canvas.Top="9.5"/>
 
-                                    <!-- 左侧进度覆盖（从左到右渐变） -->
-                                    <Rectangle x:Name="BrakeDeadZoneLeftProgress" Canvas.Left="0" Canvas.Top="10.5"
-                                               Width="0" Height="3">
-                                        <Rectangle.Fill>
-                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <!-- 轨道填充：渐变终点由代码按死区位置更新，终点之外保持轨道灰色 -->
+                                    <Path x:Name="BrakeDeadZoneLeftTrack" Canvas.Top="9.5" Data="M96.55 0H2.57C1.15 0 0 1.12 0 2.5C0 3.88 1.15 5 2.57 5H93.66L96.55 0Z">
+                                        <Path.Fill>
+                                            <LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="0,0">
                                                 <GradientStop Color="#600707" Offset="0"/>
                                                 <GradientStop Color="#C60E0E" Offset="1"/>
+                                                <GradientStop Color="#EEEEEE" Offset="1"/>
                                             </LinearGradientBrush>
-                                        </Rectangle.Fill>
-                                    </Rectangle>
-
-                                    <!-- 右侧进度覆盖（从右到左渐变） -->
-                                    <Rectangle x:Name="BrakeDeadZoneRightProgress" Canvas.Left="227" Canvas.Top="10.5"
-                                               Width="0" Height="3">
-                                        <Rectangle.Fill>
-                                            <LinearGradientBrush StartPoint="1,0" EndPoint="0,0">
+                                        </Path.Fill>
+                                    </Path>
+                                    <Path x:Name="BrakeDeadZoneRightTrack" Canvas.Top="9.5" Data="M224.43 0H129.42L126.34 5H224.43C225.85 5 227 3.88 227 2.5C227 1.12 225.85 0 224.43 0Z">
+                                        <Path.Fill>
+                                            <LinearGradientBrush MappingMode="Absolute" StartPoint="227,0" EndPoint="227,0">
                                                 <GradientStop Color="#600707" Offset="0"/>
                                                 <GradientStop Color="#C60E0E" Offset="1"/>
+                                                <GradientStop Color="#EEEEEE" Offset="1"/>
                                             </LinearGradientBrush>
-                                        </Rectangle.Fill>
-                                    </Rectangle>
+                                        </Path.Fill>
+                                    </Path>
 
                                     <!-- 左侧滑块 -->
-                                    <Ellipse x:Name="BrakeDeadZoneLeftThumb" Width="9" Height="9"
+                                    <Ellipse x:Name="BrakeDeadZoneLeftThumb" Width="15" Height="15"
                                              Fill="#C60E0E" Cursor="Hand"
-                                             Canvas.Left="-4.5" Canvas.Top="7.5"/>
+                                             Canvas.Left="-7.5" Canvas.Top="4.5"/>
 
                                     <!-- 右侧滑块 -->
-                                    <Ellipse x:Name="BrakeDeadZoneRightThumb" Width="9" Height="9"
+                                    <Ellipse x:Name="BrakeDeadZoneRightThumb" Width="15" Height="15"
                                              Fill="#C60E0E" Cursor="Hand"
-                                             Canvas.Left="222.5" Canvas.Top="7.5"/>
+                                             Canvas.Left="219.5" Canvas.Top="4.5"/>
                                 </Canvas>
                             </Viewbox>
                         </Grid>
@@ -1570,45 +1562,41 @@
                         <TextBlock Grid.Column="0" x:Name="ThrottleDeadZoneLeftLabel" Text="0%" FontSize="16" Foreground="#EEEEEE" FontWeight="Bold" FontFamily="{StaticResource OrbitronFont}" VerticalAlignment="Center" />
                         <Grid Grid.Column="1" Margin="0" VerticalAlignment="Center">
                             <Viewbox Height="24" Stretch="Fill">
-                                <Canvas x:Name="ThrottleDeadZoneTrackCanvas" Width="227" Height="24" SnapsToDevicePixels="True">
+                                <Canvas x:Name="ThrottleDeadZoneTrackCanvas" Width="227" Height="24">
                                     <!-- SVG 轨迹背景 -->
-                                    <Path Data="M107 0L105 3H107L109 0H107Z" Fill="#EEEEEE" Canvas.Top="10.5"/>
-                                    <Path Data="M112 0L110 3H112L114 0H112Z" Fill="#EEEEEE" Canvas.Top="10.5"/>
-                                    <Path Data="M117 0L115 3H117L119 0H117Z" Fill="#EEEEEE" Canvas.Top="10.5"/>
-                                    <Path Data="M100 0H0L0.00137329 3H98L100 0Z" Fill="#EEEEEE" Canvas.Top="10.5"/>
-                                    <Path Data="M227 0H126L124 3H227V0Z" Fill="#EEEEEE" Canvas.Top="10.5"/>
+                                    <Path Data="M108 0L105 5H107L110 0Z" Fill="#EEEEEE" Canvas.Top="9.5"/>
+                                    <Path Data="M112 0L109 5H111L114 0Z" Fill="#EEEEEE" Canvas.Top="9.5"/>
+                                    <Path Data="M116 0L113 5H115L118 0Z" Fill="#EEEEEE" Canvas.Top="9.5"/>
 
-                                    <!-- 左侧进度覆盖（从左到右渐变） -->
-                                    <Rectangle x:Name="ThrottleDeadZoneLeftProgress" Canvas.Left="0" Canvas.Top="10.5"
-                                               Width="0" Height="3">
-                                        <Rectangle.Fill>
-                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                    <!-- 轨道填充：渐变终点由代码按死区位置更新，终点之外保持轨道灰色 -->
+                                    <Path x:Name="ThrottleDeadZoneLeftTrack" Canvas.Top="9.5" Data="M96.55 0H2.57C1.15 0 0 1.12 0 2.5C0 3.88 1.15 5 2.57 5H93.66L96.55 0Z">
+                                        <Path.Fill>
+                                            <LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="0,0">
                                                 <GradientStop Color="#0A6020" Offset="0"/>
                                                 <GradientStop Color="#16C642" Offset="1"/>
+                                                <GradientStop Color="#EEEEEE" Offset="1"/>
                                             </LinearGradientBrush>
-                                        </Rectangle.Fill>
-                                    </Rectangle>
-
-                                    <!-- 右侧进度覆盖（从右到左渐变） -->
-                                    <Rectangle x:Name="ThrottleDeadZoneRightProgress" Canvas.Left="227" Canvas.Top="10.5"
-                                               Width="0" Height="3">
-                                        <Rectangle.Fill>
-                                            <LinearGradientBrush StartPoint="1,0" EndPoint="0,0">
+                                        </Path.Fill>
+                                    </Path>
+                                    <Path x:Name="ThrottleDeadZoneRightTrack" Canvas.Top="9.5" Data="M224.43 0H129.42L126.34 5H224.43C225.85 5 227 3.88 227 2.5C227 1.12 225.85 0 224.43 0Z">
+                                        <Path.Fill>
+                                            <LinearGradientBrush MappingMode="Absolute" StartPoint="227,0" EndPoint="227,0">
                                                 <GradientStop Color="#0A6020" Offset="0"/>
                                                 <GradientStop Color="#16C642" Offset="1"/>
+                                                <GradientStop Color="#EEEEEE" Offset="1"/>
                                             </LinearGradientBrush>
-                                        </Rectangle.Fill>
-                                    </Rectangle>
+                                        </Path.Fill>
+                                    </Path>
 
                                     <!-- 左侧滑块 -->
-                                    <Ellipse x:Name="ThrottleDeadZoneLeftThumb" Width="9" Height="9"
+                                    <Ellipse x:Name="ThrottleDeadZoneLeftThumb" Width="15" Height="15"
                                              Fill="#16C642" Cursor="Hand"
-                                             Canvas.Left="-4.5" Canvas.Top="7.5"/>
+                                             Canvas.Left="-7.5" Canvas.Top="4.5"/>
 
                                     <!-- 右侧滑块 -->
-                                    <Ellipse x:Name="ThrottleDeadZoneRightThumb" Width="9" Height="9"
+                                    <Ellipse x:Name="ThrottleDeadZoneRightThumb" Width="15" Height="15"
                                              Fill="#16C642" Cursor="Hand"
-                                             Canvas.Left="222.5" Canvas.Top="7.5"/>
+                                             Canvas.Left="219.5" Canvas.Top="4.5"/>
                                 </Canvas>
                             </Viewbox>
                         </Grid>
@@ -1744,7 +1732,7 @@
                         <Path Data="M8.2494 12.2879C10.4798 12.2879 12.2879 10.4798 12.2879 8.2494C12.2879 6.01902 10.4798 4.21094 8.2494 4.21094C6.01902 4.21094 4.21094 6.01902 4.21094 8.2494C4.21094 10.4798 6.01902 12.2879 8.2494 12.2879Z" Stroke="#EEEEEE" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                     </Canvas>
                 </Viewbox>
-                <TextBlock Text="{lex:Loc Calibration.StartCalibration}" FontSize="22" Foreground="#EEEEEE" FontWeight="Bold" FontStyle="Italic" VerticalAlignment="Center"/>
+                <TextBlock Text="{lex:Loc Calibration.StartCalibration}" FontSize="18" Foreground="#EEEEEE" FontWeight="Bold" FontStyle="Normal" VerticalAlignment="Center"/>
             </StackPanel>
         </Grid>
 

@@ -11,6 +11,9 @@ public class DeviceDescriptor
     /// <summary>设备类型</summary>
     public DeviceType DeviceType { get; init; }
 
+    /// <summary>基座满量程扭矩（Nm），即最大扭矩 100% 时对应的扭矩；非基座设备为 0</summary>
+    public double MaxTorqueNm { get; init; }
+
     /// <summary>正常模式下的 VID/PID</summary>
     public VidPidPair NormalMode { get; init; }
 

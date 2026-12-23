@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using HITAPEX.Models.Usb;
+using HITAPEX.Services;
 
 namespace HITAPEX.Services.Usb;
 
@@ -14,14 +15,23 @@ namespace HITAPEX.Services.Usb;
 /// <remarks>
 /// 协议参考：docs/乘游直驱方向盘与PC软件usb通信协议 v0.1.md
 /// 帧大小：固定 64 字节（FrameSize=64）
-/// 命令/响应配对：通过 _pendingCommands 字典匹配设备 Key → TaskCompletionSource，
-/// SendCommandAsync 发送后等待响应，或超时返回 null。
+/// 命令/响应配对：通过 _pendingCommands 字典保存“设备 Key → (命令帧, TCS)”，
+/// 收到响应后先校验命令码/设备类型/索引，匹配才完成等待，避免迟到或主动上报帧误配。
+/// 同一设备的命令与预设名读取通过 _deviceCommandLocks 串行化。
 /// 多包预设名称：通过 _presetNameCollections 收集多包响应后拼接为完整 UTF-8 字符串。
 /// </remarks>
 public class DeviceProtocolService
 {
     private readonly IUsbSerialManager _manager;
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<byte[]?>> _pendingCommands = new();
+    private readonly ConcurrentDictionary<string, PendingCommandState> _pendingCommands = new();
+
+    /// <summary>收到设备信息帧（0x8101 回复或设备主动上报）时触发</summary>
+    public event Action<UsbDeviceInfo, DeviceInfoResponse>? DeviceInfoReceived;
+
+    /// <summary>挂起命令：保存原始命令帧，用于校验响应是否匹配</summary>
+    private sealed record PendingCommandState(
+        byte[] Command,
+        TaskCompletionSource<byte[]?> Completion);
 
     // 多包预设名称收集状态
     private record class PresetNameCollectionState(
@@ -30,6 +40,9 @@ public class DeviceProtocolService
         CancellationTokenSource Cts);
 
     private readonly ConcurrentDictionary<string, PresetNameCollectionState> _presetNameCollections = new();
+
+    // 同一设备的命令与预设名读取串行化，避免并发覆盖挂起命令/收集状态
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _deviceCommandLocks = new();
 
     private const int FrameSize = 64;
     private const int DefaultResponseTimeoutMs = 3000;
@@ -54,6 +67,14 @@ public class DeviceProtocolService
     {
         // 原始数据日志量极大，调试时取消注释
         // Debug.WriteLine($"[Protocol] 收到数据 [{device.DeviceKey}]: {BitConverter.ToString(data)}");
+
+        // 设备信息帧可能是命令回复，也可能是设备按固定周期主动上报，统一解析并通知订阅方
+        if (data.Length >= 9 && data[0] == 0xC1 && data[1] == 0x01 && data[2] == 0x81)
+        {
+            var deviceInfo = ParseDeviceInfoResponse(data);
+            if (deviceInfo != null)
+                DeviceInfoReceived?.Invoke(device, deviceInfo);
+        }
 
         // 优先处理多包预设名称收集
         if (_presetNameCollections.TryGetValue(device.DeviceKey, out var collection))
@@ -91,34 +112,43 @@ public class DeviceProtocolService
             }
         }
 
-        if (_pendingCommands.TryGetValue(device.DeviceKey, out var tcs))
+        if (_pendingCommands.TryGetValue(device.DeviceKey, out var pending))
         {
-            if (!tcs.Task.IsCompleted)
+            if (!pending.Completion.Task.IsCompleted)
             {
-                tcs.TrySetResult(data);
+                if (IsExpectedResponse(pending.Command, data))
+                {
+                    pending.Completion.TrySetResult(data);
+                }
+                else
+                {
+                    Debug.WriteLine(
+                        $"[Protocol] 忽略不匹配响应 [{device.DeviceKey}]: " +
+                        $"期望 cmd={pending.Command[1]:X2}{pending.Command[2]:X2}, " +
+                        $"实际={Convert.ToHexString(data.AsSpan(0, Math.Min(4, data.Length)))}");
+                }
             }
         }
     }
 
     /// <summary>
-    /// Build Get Device Info command frame (64 bytes).
-    /// Protocol: [0x81, 0x01, 0x81, deviceType, 0x00...]
+    /// 构建获取设备信息命令帧（64 字节）。
+    /// 协议格式：[0x81, 0x01, 0x81, 设备类型, 0x00...]
     /// </summary>
     public static byte[] BuildGetDeviceInfoCommand(DeviceType deviceType)
     {
         var frame = new byte[FrameSize];
-        frame[0] = 0x81;          // Get command
-        frame[1] = 0x01;          // 0x8101 LE low byte
-        frame[2] = 0x81;          // 0x8101 LE high byte
+        frame[0] = 0x81;          // 获取命令
+        frame[1] = 0x01;          // 0x8101 小端低字节
+        frame[2] = 0x81;          // 0x8101 小端高字节
         frame[3] = (byte)deviceType;
         return frame;
     }
 
     /// <summary>
-    /// Parse device info response from raw data.
-    /// Expected response format:
-    /// [0xC1, 0x01, 0x81, deviceType, usbSpeed, fwLow, fwHigh, bootLow, bootHigh, ...]
-    /// When deviceType is Base, extended fields (wheel/pedal connection status & firmware) are parsed.
+    /// 解析设备信息响应。
+    /// 预期格式：[0xC1, 0x01, 0x81, 设备类型, USB 速度, 固件版本低/高字节, Boot 版本低/高字节, ...]
+    /// 设备类型为基座时，额外解析面盘/踏板连接状态与固件版本等扩展字段。
     /// </summary>
     public static DeviceInfoResponse? ParseDeviceInfoResponse(byte[] data)
     {
@@ -147,7 +177,20 @@ public class DeviceProtocolService
             response.PedalBootFwVersion = data[17] | (data[18] << 8);
         }
 
-        // 踏板个数（offset 30，所有设备类型通用）
+        // 基座蓝牙芯片信息（偏移 24-28）
+        if (response.DeviceType == DeviceType.Base && data.Length >= 29)
+        {
+            response.BluetoothNormalFwVersion = data[24] | (data[25] << 8);
+            response.BluetoothBootFwVersion = data[26] | (data[27] << 8);
+            response.BluetoothMode = data[28];
+        }
+
+        // 基座温度（偏移 29，-128~127℃）；无论设备类型字节如何，只要帧足够长就解析，
+        // 由上层按设备 VID/PID 判断是否为基座
+        if (data.Length > 29)
+            response.BaseTemperature = (sbyte)data[29];
+
+        // 踏板个数（偏移 30，所有设备类型通用）
         if (data.Length > 30)
             response.PedalCount = data[30];
 
@@ -156,62 +199,77 @@ public class DeviceProtocolService
     }
 
     /// <summary>
-    /// Build firmware update start command.
-    /// Protocol: [0x80, 0x01, deviceCmdLow, deviceCmdHigh, 0x00...] (0x0180 + device command LE)
+    /// 构建模式切换命令帧。
+    /// 协议格式：[切换命令低字节, 切换命令高字节, 子命令低字节, 子命令高字节, 0x00...]
+    /// switchCommand：面盘 0xF3F3 / 踏板 0xF4F4 / 基座蓝牙 0xF2F2 / 基座主控 0xF0F0，子命令固定 0x2026。
+    /// </summary>
+    public static byte[] BuildSwitchModeCommand(int switchCommand, int subCommand = 0x2026)
+    {
+        var frame = new byte[FrameSize];
+        frame[0] = (byte)(switchCommand & 0xFF);
+        frame[1] = (byte)((switchCommand >> 8) & 0xFF);
+        frame[2] = (byte)(subCommand & 0xFF);
+        frame[3] = (byte)((subCommand >> 8) & 0xFF);
+        return frame;
+    }
+
+    /// <summary>
+    /// 构建固件更新开始命令帧。
+    /// 协议格式：[0x80, 0x01, 设备命令低字节, 设备命令高字节, 0x00...]（0x0180 + 设备命令小端）
     /// </summary>
     public static byte[] BuildUpdateStartCommand(int deviceCommand)
     {
         var frame = new byte[FrameSize];
         frame[0] = 0x80;
-        frame[1] = 0x01;          // 0x0180 LE
+        frame[1] = 0x01;          // 0x0180 小端
         frame[2] = (byte)(deviceCommand & 0xFF);
         frame[3] = (byte)((deviceCommand >> 8) & 0xFF);
         return frame;
     }
 
     /// <summary>
-    /// Build firmware data packet.
-    /// Protocol: [0x80, 0x00, deviceCmdLow, deviceCmdHigh, index(4B LE), len(2B LE), data...]
+    /// 构建固件数据包命令帧。
+    /// 协议格式：[0x80, 0x00, 设备命令低字节, 设备命令高字节, 数据索引(4B 小端), 数据长度(2B 小端), 数据...]
     /// </summary>
     public static byte[] BuildFirmwareDataCommand(int deviceCommand, int dataIndex, byte[] firmwareChunk)
     {
         var frame = new byte[FrameSize];
         frame[0] = 0x80;
-        frame[1] = 0x00;          // 0x0080 LE
+        frame[1] = 0x00;          // 0x0080 小端
         frame[2] = (byte)(deviceCommand & 0xFF);
         frame[3] = (byte)((deviceCommand >> 8) & 0xFF);
-        // Data index: 4 bytes LE at offset 4
+        // 数据索引：偏移 4，4 字节小端
         frame[4] = (byte)(dataIndex & 0xFF);
         frame[5] = (byte)((dataIndex >> 8) & 0xFF);
         frame[6] = (byte)((dataIndex >> 16) & 0xFF);
         frame[7] = (byte)((dataIndex >> 24) & 0xFF);
-        // Data length: 2 bytes LE at offset 8
+        // 数据长度：偏移 8，2 字节小端
         var len = (ushort)firmwareChunk.Length;
         frame[8] = (byte)(len & 0xFF);
         frame[9] = (byte)((len >> 8) & 0xFF);
-        // Firmware data at offset 10
+        // 固件数据从偏移 10 开始
         Array.Copy(firmwareChunk, 0, frame, 10, firmwareChunk.Length);
         return frame;
     }
 
     /// <summary>
-    /// Build firmware update complete command.
-    /// Protocol: [0x80, 0x03, deviceCmdLow, deviceCmdHigh, 0x00...] (0x0380 + device command LE)
+    /// 构建固件更新完成命令帧。
+    /// 协议格式：[0x80, 0x03, 设备命令低字节, 设备命令高字节, 0x00...]（0x0380 + 设备命令小端）
     /// </summary>
     public static byte[] BuildUpdateCompleteCommand(int deviceCommand)
     {
         var frame = new byte[FrameSize];
         frame[0] = 0x80;
-        frame[1] = 0x03;          // 0x0380 LE
+        frame[1] = 0x03;          // 0x0380 小端
         frame[2] = (byte)(deviceCommand & 0xFF);
         frame[3] = (byte)((deviceCommand >> 8) & 0xFF);
         return frame;
     }
 
     /// <summary>
-    /// Parse update start response.
-    /// Expected: [0xC0, 0x01, devCmdLow, devCmdHigh, status, ...]
-    /// Returns status byte, or -1 if invalid.
+    /// 解析更新开始响应。
+    /// 预期格式：[0xC0, 0x01, 设备命令低字节, 设备命令高字节, 状态, ...]
+    /// 返回状态字节；帧无效时返回 -1。
     /// </summary>
     public static int ParseUpdateStartResponse(byte[] data, int expectedDeviceCommand)
     {
@@ -229,9 +287,9 @@ public class DeviceProtocolService
     }
 
     /// <summary>
-    /// Parse firmware data response.
-    /// Expected: [0xC0, 0x00, devCmdLow, devCmdHigh, receivedCount(4B LE), ...]
-    /// Returns received count, or -1 if invalid.
+    /// 解析固件数据响应。
+    /// 预期格式：[0xC0, 0x00, 设备命令低字节, 设备命令高字节, 已接收字节数(4B 小端), ...]
+    /// 返回已接收字节数；帧无效时返回 -1。
     /// </summary>
     public static int ParseFirmwareDataResponse(byte[] data, int expectedDeviceCommand)
     {
@@ -249,9 +307,9 @@ public class DeviceProtocolService
     }
 
     /// <summary>
-    /// Parse update complete response.
-    /// Expected: [0xC0, 0x03, devCmdLow, devCmdHigh, status, ...]
-    /// Returns status byte, or -1 if invalid.
+    /// 解析更新完成响应。
+    /// 预期格式：[0xC0, 0x03, 设备命令低字节, 设备命令高字节, 状态, ...]
+    /// 返回状态字节；帧无效时返回 -1。
     /// </summary>
     public static int ParseUpdateCompleteResponse(byte[] data, int expectedDeviceCommand)
     {
@@ -269,51 +327,131 @@ public class DeviceProtocolService
     }
 
     /// <summary>
-    /// Send a command and wait for a response.
-    /// Returns the raw response bytes, or null on timeout.
+    /// 发送命令并等待匹配的响应。
+    /// 同一设备的命令串行执行；排队与响应共享 timeoutMs 时间预算。
+    /// 返回原始响应字节；超时返回 null。
     /// </summary>
     public async Task<byte[]?> SendCommandAsync(string deviceKey, byte[] command, int timeoutMs = DefaultResponseTimeoutMs)
     {
-        // Clear any previous pending command for this device
-        if (_pendingCommands.TryRemove(deviceKey, out var oldTcs))
-        {
-            oldTcs.TrySetCanceled();
-        }
+        if (timeoutMs <= 0)
+            timeoutMs = DefaultResponseTimeoutMs;
 
-        var tcs = new TaskCompletionSource<byte[]?>();
-        _pendingCommands[deviceKey] = tcs;
+        var gate = _deviceCommandLocks.GetOrAdd(deviceKey, _ => new SemaphoreSlim(1, 1));
+        var stopwatch = Stopwatch.StartNew();
+
+        // 同设备前一条命令未完成时排队；排队时间计入总超时
+        if (!await gate.WaitAsync(timeoutMs).ConfigureAwait(false))
+        {
+            Debug.WriteLine($"[Protocol] 等待设备命令队列超时 [{deviceKey}] ({timeoutMs}ms)");
+            return null;
+        }
 
         try
         {
-            Debug.WriteLine($"[Protocol] 发送命令 [{deviceKey}]: {BitConverter.ToString(command.Take(16).ToArray())}...");
-
-            var ok = _manager.SendToDevice(deviceKey, command);
-            if (!ok)
+            var remainingMs = timeoutMs - (int)stopwatch.ElapsedMilliseconds;
+            if (remainingMs <= 0)
             {
-                Debug.WriteLine($"[Protocol] 发送失败 [{deviceKey}]");
+                Debug.WriteLine($"[Protocol] 命令排队后剩余超时不足 [{deviceKey}]");
                 return null;
             }
 
-            var timeoutTask = Task.Delay(timeoutMs);
-            var completedTask = await Task.WhenAny(tcs.Task, timeoutTask);
+            var tcs = new TaskCompletionSource<byte[]?>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var pending = new PendingCommandState((byte[])command.Clone(), tcs);
+            _pendingCommands[deviceKey] = pending;
 
-            if (completedTask == timeoutTask)
+            try
             {
-                Debug.WriteLine($"[Protocol] 响应超时 [{deviceKey}] ({timeoutMs}ms)");
-                return null;
-            }
+                Debug.WriteLine($"[Protocol] 发送命令 [{deviceKey}]: {BitConverter.ToString(command.Take(16).ToArray())}...");
 
-            return await tcs.Task;
+                var ok = _manager.SendToDevice(deviceKey, command);
+                if (!ok)
+                {
+                    Debug.WriteLine($"[Protocol] 发送失败 [{deviceKey}]");
+                    return null;
+                }
+
+                var timeoutTask = Task.Delay(remainingMs);
+                var completedTask = await Task.WhenAny(tcs.Task, timeoutTask).ConfigureAwait(false);
+
+                if (completedTask == timeoutTask)
+                {
+                    Debug.WriteLine($"[Protocol] 响应超时 [{deviceKey}] ({remainingMs}ms)");
+                    return null;
+                }
+
+                return await tcs.Task.ConfigureAwait(false);
+            }
+            finally
+            {
+                // 只移除自己注册的挂起命令，避免误删后续命令
+                if (_pendingCommands.TryGetValue(deviceKey, out var current) &&
+                    ReferenceEquals(current, pending))
+                {
+                    _pendingCommands.TryRemove(deviceKey, out _);
+                }
+            }
         }
         finally
         {
-            _pendingCommands.TryRemove(deviceKey, out _);
+            gate.Release();
         }
     }
 
     /// <summary>
-    /// Build Set Pedal Parameters command frame (64 bytes).
-    /// Protocol 0x2110: [0x21, 0x10, 0x21, clutchDir, clutchY1, clutchX1, ... brake... throttle...]
+    /// 判断收到的帧是否对应当前挂起命令。
+    /// 普通命令响应：[0xC1, 命令低字节, 命令高字节, ...]；
+    /// 固件命令响应：[0xC0, 子命令, 设备命令低字节, 设备命令高字节, ...]。
+    /// </summary>
+    private static bool IsExpectedResponse(byte[] command, byte[] response)
+    {
+        if (command.Length < 4 || response.Length != FrameSize)
+            return false;
+
+        // 固件更新命令 0x80xx
+        if (command[0] == 0x80)
+        {
+            return response[0] == 0xC0
+                && response[1] == command[1]
+                && response[2] == command[2]
+                && response[3] == command[3];
+        }
+
+        // 普通获取命令 0x81xx
+        if (command[0] == 0x81)
+        {
+            if (response[0] != 0xC1
+                || response[1] != command[1]
+                || response[2] != command[2])
+                return false;
+
+            // 0x8101 设备信息：第 4 字节为设备类型
+            if (command[1] == 0x01 && command[2] == 0x81)
+                return response[3] == command[3];
+
+            // 0x2107 单按键灯：第 4 字节为按键索引
+            if (command[1] == 0x07 && command[2] == 0x21)
+                return response[3] == command[3];
+
+            return true;
+        }
+
+        // 设置命令 0x21xx（当前 SendCommandAsync 未使用，预留）
+        if (command[0] == 0x21)
+        {
+            return response[0] is 0xC0 or 0xC1
+                && response[1] == command[1]
+                && response[2] == command[2];
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 构建设置踏板参数命令帧（64 字节）。
+    /// 协议 0x2110：[0x21, 0x10, 0x21, 离合方向, 离合曲线4点(每点Y,X，共8B), 离合前/后死区,
+    ///               刹车方向, 刹车曲线4点(8B), 刹车前/后死区,
+    ///               油门方向, 油门曲线4点(8B), 油门前/后死区, 保留...]
     /// </summary>
     public static byte[] BuildSetPedalParametersCommand(
         byte clutchDir, byte[] clutchPoints, byte clutchDeadZoneFront, byte clutchDeadZoneRear,
@@ -321,23 +459,23 @@ public class DeviceProtocolService
         byte throttleDir, byte[] throttlePoints, byte throttleDeadZoneFront, byte throttleDeadZoneRear)
     {
         var frame = new byte[FrameSize];
-        frame[0] = 0x21;          // Set command
-        frame[1] = 0x10;          // 0x2110 LE low byte
-        frame[2] = 0x21;          // 0x2110 LE high byte
+        frame[0] = 0x21;          // 设置命令
+        frame[1] = 0x10;          // 0x2110 小端低字节
+        frame[2] = 0x21;          // 0x2110 小端高字节
         frame[3] = clutchDir;
-        // Clutch curve: 4 points, each Y then X (bytes 4-11)
+        // 离合曲线：4 个点，每点先 Y 后 X（偏移 4-11）
         for (int i = 0; i < 8 && i < clutchPoints.Length; i++)
             frame[4 + i] = clutchPoints[i];
         frame[12] = clutchDeadZoneFront;
         frame[13] = clutchDeadZoneRear;
         frame[14] = brakeDir;
-        // Brake curve: 4 points, each Y then X (bytes 15-22)
+        // 刹车曲线：4 个点，每点先 Y 后 X（偏移 15-22）
         for (int i = 0; i < 8 && i < brakePoints.Length; i++)
             frame[15 + i] = brakePoints[i];
         frame[23] = brakeDeadZoneFront;
         frame[24] = brakeDeadZoneRear;
         frame[25] = throttleDir;
-        // Throttle curve: 4 points, each Y then X (bytes 26-33)
+        // 油门曲线：4 个点，每点先 Y 后 X（偏移 26-33）
         for (int i = 0; i < 8 && i < throttlePoints.Length; i++)
             frame[26 + i] = throttlePoints[i];
         frame[34] = throttleDeadZoneFront;
@@ -346,69 +484,150 @@ public class DeviceProtocolService
     }
 
     /// <summary>
-    /// Build Set Base Parameters command frame (64 bytes).
-    /// Protocol 0x2101: [0x21, 0x01, 0x21, angleLow, angleHigh, limitRigidity, maxSpeed, smoothLevel,
-    ///                     forceStrength, mechInertia, mechCentering, mechDamping, mechFriction,
-    ///                     gameInertia, gameElastic, gameDamping, gameFriction, gameInertiaStr,
-    ///                     handsOffProtect, forceReverse, reserved...]
+    /// 构建设置基座参数命令帧（64 字节）。
+    /// 协议 0x2101：[0x21, 0x01, 0x21, 最大转向角(2B 小端), 硬锁限位角(2B 小端), 限位力度,
+    ///               机械阻尼, 机械摩擦, 机械惯量, 机械回中, 最大扭矩, 力反馈增益,
+    ///               路感细节增益, 力反馈平滑度, 扭矩变化率, 回盘速度,
+    ///               游戏阻尼, 游戏摩擦, 游戏惯量, 游戏回中, 换挡震动,
+    ///               力反馈反向, 睡眠灯光时间, 待机灯效, 灯效速度,
+    ///               基座蓝牙, 风扇转速, 扭矩模式, 保留...]
     /// </summary>
     public static byte[] BuildSetBaseParametersCommand(
-        ushort maxSteeringAngle, byte limitRigidity, byte maxSpeed, byte smoothLevel,
-        byte forceStrength, byte mechInertia, byte mechCentering, byte mechDamping,
-        byte mechFriction, byte gameInertia, byte gameElastic, byte gameDamping,
-        byte gameFriction, byte gameInertiaStr, byte handsOffProtect, byte forceReverse)
+        ushort maxSteeringAngle, ushort hardLockAngle, byte limitStrength,
+        byte mechDamping, byte mechFriction, byte mechInertia, byte mechCentering,
+        byte maxTorque, byte ffbGain, byte roadDetailGain,
+        byte ffbSmoothing, byte torqueChangeRate, byte wheelReturnSpeed,
+        byte gameDamping, byte gameFriction, byte gameInertia, byte gameCentering,
+        byte gearShiftVibration, byte forceReverse,
+        byte sleepLightTime, byte standbyLightEffect, byte lightEffectSpeed,
+        byte baseBluetooth, byte fanSpeed, byte torqueMode)
     {
         var frame = new byte[FrameSize];
-        frame[0] = 0x21;          // Set command
-        frame[1] = 0x01;          // 0x2101 LE low byte
-        frame[2] = 0x21;          // 0x2101 LE high byte
+        frame[0] = 0x21;          // 设置命令
+        frame[1] = 0x01;          // 0x2101 小端低字节
+        frame[2] = 0x21;          // 0x2101 小端高字节
         frame[3] = (byte)(maxSteeringAngle & 0xFF);
         frame[4] = (byte)((maxSteeringAngle >> 8) & 0xFF);
-        frame[5] = limitRigidity;
-        frame[6] = maxSpeed;
-        frame[7] = smoothLevel;
-        frame[8] = forceStrength;
-        frame[9] = mechInertia;
-        frame[10] = mechCentering;
-        frame[11] = mechDamping;
-        frame[12] = mechFriction;
-        frame[13] = gameInertia;
-        frame[14] = gameElastic;
-        frame[15] = gameDamping;
-        frame[16] = gameFriction;
-        frame[17] = gameInertiaStr;
-        frame[18] = handsOffProtect;
-        frame[19] = forceReverse;
+        frame[5] = (byte)(hardLockAngle & 0xFF);
+        frame[6] = (byte)((hardLockAngle >> 8) & 0xFF);
+        frame[7] = limitStrength;
+        frame[8] = mechDamping;
+        frame[9] = mechFriction;
+        frame[10] = mechInertia;
+        frame[11] = mechCentering;
+        frame[12] = maxTorque;
+        frame[13] = ffbGain;
+        frame[14] = roadDetailGain;
+        frame[15] = ffbSmoothing;
+        frame[16] = torqueChangeRate;
+        frame[17] = wheelReturnSpeed;
+        frame[18] = gameDamping;
+        frame[19] = gameFriction;
+        frame[20] = gameInertia;
+        frame[21] = gameCentering;
+        frame[22] = gearShiftVibration;
+        frame[23] = forceReverse;
+        frame[24] = sleepLightTime;
+        frame[25] = standbyLightEffect;
+        frame[26] = lightEffectSpeed;
+        frame[27] = baseBluetooth;
+        frame[28] = fanSpeed;
+        frame[29] = torqueMode;
         return frame;
     }
 
     /// <summary>
-    /// Build Get Pedal Parameters command frame (64 bytes).
-    /// Protocol: [0x81, 0x10, 0x21, 0x00...]
+    /// 构建获取基座参数命令帧（64 字节）。
+    /// 协议格式：[0x81, 0x01, 0x21, 0x00...]
+    /// </summary>
+    public static byte[] BuildGetBaseParametersCommand()
+    {
+        var frame = new byte[FrameSize];
+        frame[0] = 0x81;          // 获取命令
+        frame[1] = 0x01;          // 0x2101 小端低字节
+        frame[2] = 0x21;          // 0x2101 小端高字节
+        return frame;
+    }
+
+    /// <summary>
+    /// 解析基座参数响应（0x2101）。
+    /// 预期格式：[0xC1, 0x01, 0x21, 最大转向角(2B), 硬锁限位角(2B), 限位力度,
+    ///            机械阻尼, 机械摩擦, 机械惯量, 机械回中, 最大扭矩, 力反馈增益,
+    ///            路感细节增益, 力反馈平滑度, 扭矩变化率, 回盘速度,
+    ///            游戏阻尼, 游戏摩擦, 游戏惯量, 游戏回中, 换挡震动,
+    ///            力反馈反向, 睡眠灯光时间, 待机灯效, 灯效速度,
+    ///            基座蓝牙, 风扇转速, 扭矩模式, ...]
+    /// </summary>
+    public static BaseParametersResponse? ParseBaseParametersResponse(byte[] data)
+    {
+        if (data == null || data.Length < 30)
+            return null;
+
+        if (data[0] != 0xC1 || data[1] != 0x01 || data[2] != 0x21)
+            return null;
+
+        return new BaseParametersResponse
+        {
+            MaxSteeringAngle = (ushort)(data[3] | (data[4] << 8)),
+            HardLockAngle = (ushort)(data[5] | (data[6] << 8)),
+            LimitStrength = data[7],
+            MechDamping = data[8],
+            MechFriction = data[9],
+            MechInertia = data[10],
+            MechCentering = data[11],
+            MaxTorque = data[12],
+            FfbGain = data[13],
+            RoadDetailGain = data[14],
+            FfbSmoothing = data[15],
+            TorqueChangeRate = data[16],
+            WheelReturnSpeed = data[17],
+            GameDamping = data[18],
+            GameFriction = data[19],
+            GameInertia = data[20],
+            GameCentering = data[21],
+            GearShiftVibration = data[22],
+            ForceReverse = data[23],
+            SleepLightTime = data[24],
+            StandbyLightEffect = data[25],
+            LightEffectSpeed = data[26],
+            BaseBluetooth = data[27],
+            FanSpeed = data[28],
+            TorqueMode = data[29],
+        };
+    }
+
+    /// <summary>
+    /// 构建获取踏板参数命令帧（64 字节）。
+    /// 协议格式：[0x81, 0x10, 0x21, 0x00...]
     /// </summary>
     public static byte[] BuildGetPedalParametersCommand()
     {
         var frame = new byte[FrameSize];
-        frame[0] = 0x81;          // Get command
-        frame[1] = 0x10;          // 0x2110 LE low byte
-        frame[2] = 0x21;          // 0x2110 LE high byte
+        frame[0] = 0x81;          // 获取命令
+        frame[1] = 0x10;          // 0x2110 小端低字节
+        frame[2] = 0x21;          // 0x2110 小端高字节
         return frame;
     }
 
     public const byte CalibrationStart = 1;
     public const byte CalibrationComplete = 2;
 
+    // 0x21E0 命令的拨片编号
+    public const byte PaddleCalibrationLeftShift = 0;
+    public const byte PaddleCalibrationRightShift = 1;
+    public const byte PaddleCalibrationClutch = 2;
+
     /// <summary>
-    /// Build pedal calibration command frame (64 bytes).
-    /// Protocol 0x21E1: [0x21, 0xE1, 0x21, clutch, brake, throttle, 0...]
-    /// Each axis byte: 1=start, 2=complete, 0=no-op.
+    /// 构建踏板校准命令帧（64 字节）。
+    /// 协议 0x21E1：[0x21, 0xE1, 0x21, 离合, 刹车, 油门, 0...]
+    /// 各轴字节：1=开始校准，2=完成校准，0=无操作。
     /// </summary>
     public static byte[] BuildPedalCalibrationCommand(byte clutch, byte brake, byte throttle)
     {
         var frame = new byte[FrameSize];
-        frame[0] = 0x21;          // Set command
-        frame[1] = 0xE1;          // 0x21E1 LE low byte
-        frame[2] = 0x21;          // 0x21E1 LE high byte
+        frame[0] = 0x21;          // 设置命令
+        frame[1] = 0xE1;          // 0x21E1 小端低字节
+        frame[2] = 0x21;          // 0x21E1 小端高字节
         frame[3] = clutch;
         frame[4] = brake;
         frame[5] = throttle;
@@ -416,10 +635,93 @@ public class DeviceProtocolService
     }
 
     /// <summary>
-    /// Parse pedal parameters response.
-    /// Expected: [0xC1, 0x10, 0x21, clutchDir, clutch4pts(8B), clutchDeadFront, clutchDeadRear,
-    ///            brakeDir, brake4pts(8B), brakeDeadFront, brakeDeadRear,
-    ///            throttleDir, throttle4pts(8B), throttleDeadFront, throttleDeadRear, ...]
+    /// 构建面盘拨片校准命令帧（64 字节）。
+    /// 协议 0x21E0：[0x21, 0xE0, 0x21, 拨片, 动作, 0...]
+    /// 拨片：0=左上拨片，1=右上拨片，2=离合拨片；动作：1=开始，2=完成。
+    /// </summary>
+    public static byte[] BuildWheelPaddleCalibrationCommand(byte paddle, byte action)
+    {
+        var frame = new byte[FrameSize];
+        frame[0] = 0x21;          // 设置命令
+        frame[1] = 0xE0;          // 0x21E0 小端低字节
+        frame[2] = 0x21;          // 0x21E0 小端高字节
+        frame[3] = paddle;
+        frame[4] = action;
+        return frame;
+    }
+
+    /// <summary>
+    /// 构建设置基座转向轴中点命令帧（64 字节）。
+    /// 协议 0x21EE：[0x21, 0xEE, 0x21, 0x01, 0x00...]
+    /// 第 4 字节 0x01 表示把当前转向轴位置设置为中点。
+    /// </summary>
+    public static byte[] BuildSetBaseCenterCommand()
+    {
+        var frame = new byte[FrameSize];
+        frame[0] = 0x21;          // 设置命令
+        frame[1] = 0xEE;          // 0x21EE 小端低字节
+        frame[2] = 0x21;          // 0x21EE 小端高字节
+        frame[3] = 0x01;          // 设置当前转向轴位置为中点
+        return frame;
+    }
+
+    /// <summary>
+    /// 构建设置基座力反馈线性参数命令帧（64 字节）。
+    /// 协议 0x2111：[0x21, 0x11, 0x21, 第1点Y, 第1点X, ... 第5点Y, 第5点X, 0...]
+    /// </summary>
+    public static byte[] BuildSetBaseFfbCurveCommand(byte[] xs, byte[] ys)
+    {
+        var frame = new byte[FrameSize];
+        frame[0] = 0x21;          // 设置命令
+        frame[1] = 0x11;          // 0x2111 小端低字节
+        frame[2] = 0x21;          // 0x2111 小端高字节
+        for (int i = 0; i < 5; i++)
+        {
+            frame[3 + i * 2] = i < ys.Length ? ys[i] : (byte)0;
+            frame[4 + i * 2] = i < xs.Length ? xs[i] : (byte)0;
+        }
+        return frame;
+    }
+
+    /// <summary>
+    /// 构建获取基座力反馈线性参数命令帧（64 字节）。
+    /// 协议格式：[0x81, 0x11, 0x21, 0x00...]
+    /// </summary>
+    public static byte[] BuildGetBaseFfbCurveCommand()
+    {
+        var frame = new byte[FrameSize];
+        frame[0] = 0x81;          // 获取命令
+        frame[1] = 0x11;          // 0x2111 小端低字节
+        frame[2] = 0x21;          // 0x2111 小端高字节
+        return frame;
+    }
+
+    /// <summary>
+    /// 解析基座力反馈线性参数响应（0x2111）。
+    /// 预期格式：[0xC1, 0x11, 0x21, 第1点Y, 第1点X, ... 第5点Y, 第5点X, ...]
+    /// </summary>
+    public static BaseFfbCurveResponse? ParseBaseFfbCurveResponse(byte[] data)
+    {
+        if (data == null || data.Length < 13)
+            return null;
+
+        if (data[0] != 0xC1 || data[1] != 0x11 || data[2] != 0x21)
+            return null;
+
+        var response = new BaseFfbCurveResponse();
+        for (int i = 0; i < 5; i++)
+        {
+            response.Ys[i] = data[3 + i * 2];
+            response.Xs[i] = data[4 + i * 2];
+        }
+        return response;
+    }
+
+    /// <summary>
+    /// 解析踏板参数响应。
+    /// 预期格式：[0xC1, 0x10, 0x21, 离合方向, 离合曲线4点(8B), 离合前/后死区,
+    ///            刹车方向, 刹车曲线4点(8B), 刹车前/后死区,
+    ///            油门方向, 油门曲线4点(8B), 油门前/后死区, ...]
     /// </summary>
     public static PedalParametersResponse? ParsePedalParametersResponse(byte[] data)
     {
@@ -456,13 +758,13 @@ public class DeviceProtocolService
     }
 
     /// <summary>
-    /// Clear any pending command for a device key.
+    /// 清除指定设备键的挂起命令。
     /// </summary>
     public void ClearPendingCommand(string deviceKey)
     {
-        if (_pendingCommands.TryRemove(deviceKey, out var tcs))
+        if (_pendingCommands.TryRemove(deviceKey, out var pending))
         {
-            tcs.TrySetCanceled();
+            pending.Completion.TrySetCanceled();
         }
     }
 
@@ -498,8 +800,8 @@ public class DeviceProtocolService
     }
 
     /// <summary>
-    /// Build Set Wheel RPM Base Mode command (0x2103).
-    /// Protocol: [0x21, 0x03, 0x21, baseMode, speed, LED1_RGB(3B), ... LED12_RGB(3B), reserved...]
+    /// 构建设置面盘转速灯基础模式命令（0x2103）。
+    /// 协议格式：[0x21, 0x03, 0x21, 基础模式, 显示速度, 第1个灯RGB(3B), ... 第12个灯RGB(3B), 保留...]
     /// </summary>
     public static byte[] BuildSetWheelRpmBaseModeCommand(byte baseMode, byte baseSpeed, byte[][] ledColors)
     {
@@ -522,7 +824,7 @@ public class DeviceProtocolService
         return frame;
     }
 
-    /// <summary>Build Get Wheel RPM Base Mode command (0x2103).</summary>
+    /// <summary>构建获取面盘转速灯基础模式命令（0x2103）。</summary>
     public static byte[] BuildGetWheelRpmBaseModeCommand()
     {
         var frame = new byte[FrameSize];
@@ -532,7 +834,7 @@ public class DeviceProtocolService
         return frame;
     }
 
-    /// <summary>Parse Wheel RPM Base Mode response (0x2103).</summary>
+    /// <summary>解析面盘转速灯基础模式响应（0x2103）。</summary>
     public static WheelRpmBaseModeResponse? ParseWheelRpmBaseModeResponse(byte[] data)
     {
         if (data == null || data.Length < 41)
@@ -559,8 +861,8 @@ public class DeviceProtocolService
     // ════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Build Set Wheel RPM Indicator command (0x2104).
-    /// Protocol: [0x21, 0x04, 0x21, triggerMode, LED1_val(2B), LED1_RGB(3B), ... LED12_val(2B), LED12_RGB(3B)]
+    /// 构建设置面盘转速灯转速指示命令（0x2104）。
+    /// 协议格式：[0x21, 0x04, 0x21, 触发模式, 第1个灯触发值(2B), 第1个灯RGB(3B), ... 第12个灯触发值(2B), 第12个灯RGB(3B)]
     /// </summary>
     public static byte[] BuildSetWheelRpmIndicatorCommand(byte triggerMode, ushort[] triggerValues, byte[][] ledColors)
     {
@@ -585,7 +887,7 @@ public class DeviceProtocolService
         return frame;
     }
 
-    /// <summary>Build Get Wheel RPM Indicator command (0x2104).</summary>
+    /// <summary>构建获取面盘转速灯转速指示命令（0x2104）。</summary>
     public static byte[] BuildGetWheelRpmIndicatorCommand()
     {
         var frame = new byte[FrameSize];
@@ -595,7 +897,7 @@ public class DeviceProtocolService
         return frame;
     }
 
-    /// <summary>Parse Wheel RPM Indicator response (0x2104).</summary>
+    /// <summary>解析面盘转速灯转速指示响应（0x2104）。</summary>
     public static WheelRpmIndicatorResponse? ParseWheelRpmIndicatorResponse(byte[] data)
     {
         if (data == null || data.Length < 64)
@@ -623,8 +925,8 @@ public class DeviceProtocolService
     // ════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Build Set Wheel RPM Mode command (0x2105).
-    /// Protocol: [0x21, 0x05, 0x21, brightness, telemetryOff, lightMode, strobeMode, strobeSpeed, strobeColorRGB(3B), strobeTriggerValue, reserved...]
+    /// 构建设置面盘转速灯模式等属性命令（0x2105）。
+    /// 协议格式：[0x21, 0x05, 0x21, 亮度, 遥测关闭, 灯光模式, 爆闪模式, 爆闪速度, 爆闪颜色RGB(3B), 爆闪触发值, 保留...]
     /// </summary>
     public static byte[] BuildSetWheelRpmModeCommand(byte brightness, byte telemetryOff, byte lightMode,
         byte strobeMode, byte strobeSpeed, byte strobeColorR, byte strobeColorG, byte strobeColorB, byte strobeTriggerValue)
@@ -645,7 +947,7 @@ public class DeviceProtocolService
         return frame;
     }
 
-    /// <summary>Build Get Wheel RPM Mode command (0x2105).</summary>
+    /// <summary>构建获取面盘转速灯模式等属性命令（0x2105）。</summary>
     public static byte[] BuildGetWheelRpmModeCommand()
     {
         var frame = new byte[FrameSize];
@@ -655,7 +957,7 @@ public class DeviceProtocolService
         return frame;
     }
 
-    /// <summary>Parse Wheel RPM Mode response (0x2105).</summary>
+    /// <summary>解析面盘转速灯模式等属性响应（0x2105）。</summary>
     public static WheelRpmModeResponse? ParseWheelRpmModeResponse(byte[] data)
     {
         if (data == null || data.Length < 12)
@@ -682,8 +984,8 @@ public class DeviceProtocolService
     // ════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Build Set Wheel Button Light Global command (0x2106).
-    /// Protocol: [0x21, 0x06, 0x21, ledMode, brightness, colorRGB(3B), reserved...]
+    /// 构建设置面盘按键灯全局属性命令（0x2106）。
+    /// 协议格式：[0x21, 0x06, 0x21, 按键灯模式, 亮度, 统一颜色RGB(3B), 保留...]
     /// </summary>
     public static byte[] BuildSetWheelButtonLightGlobalCommand(byte ledMode, byte brightness,
         byte colorR, byte colorG, byte colorB)
@@ -700,7 +1002,7 @@ public class DeviceProtocolService
         return frame;
     }
 
-    /// <summary>Build Get Wheel Button Light Global command (0x2106).</summary>
+    /// <summary>构建获取面盘按键灯全局属性命令（0x2106）。</summary>
     public static byte[] BuildGetWheelButtonLightGlobalCommand()
     {
         var frame = new byte[FrameSize];
@@ -710,7 +1012,7 @@ public class DeviceProtocolService
         return frame;
     }
 
-    /// <summary>Parse Wheel Button Light Global response (0x2106).</summary>
+    /// <summary>解析面盘按键灯全局属性响应（0x2106）。</summary>
     public static WheelButtonLightGlobalResponse? ParseWheelButtonLightGlobalResponse(byte[] data)
     {
         if (data == null || data.Length < 8)
@@ -733,8 +1035,8 @@ public class DeviceProtocolService
     // ════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Build Set Wheel Button Light command (0x2107) — per-LED individual effect.
-    /// Protocol: [0x21, 0x07, 0x21, ledIndex, colorRGB(3B), telemetryFunc, flashSpeed, telemetryColorRGB(3B), reserved...]
+    /// 构建设置面盘按键灯单独效果命令（0x2107），每个按键灯可独立设置。
+    /// 协议格式：[0x21, 0x07, 0x21, 按键索引, 颜色RGB(3B), 遥测功能, 闪烁速度, 遥测颜色RGB(3B), 保留...]
     /// </summary>
     public static byte[] BuildSetWheelButtonLightCommand(byte ledIndex,
         byte colorR, byte colorG, byte colorB, byte telemetryFunc, byte flashSpeed,
@@ -756,7 +1058,7 @@ public class DeviceProtocolService
         return frame;
     }
 
-    /// <summary>Build Get Wheel Button Light command (0x2107), for a specific LED index.</summary>
+    /// <summary>构建获取单个按键灯命令（0x2107），需指定按键索引。</summary>
     public static byte[] BuildGetWheelButtonLightCommand(byte ledIndex)
     {
         var frame = new byte[FrameSize];
@@ -767,7 +1069,7 @@ public class DeviceProtocolService
         return frame;
     }
 
-    /// <summary>Parse Wheel Button Light response (0x2107) — per-LED individual effect.</summary>
+    /// <summary>解析面盘按键灯单独效果响应（0x2107）。</summary>
     public static WheelButtonLightResponse? ParseWheelButtonLightResponse(byte[] data)
     {
         if (data == null || data.Length < 12)
@@ -794,8 +1096,8 @@ public class DeviceProtocolService
     // ════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Build Set Wheel Sleep and Paddle command (0x2108).
-    /// Protocol: [0x21, 0x08, 0x21, sleepTime, sleepEffect, sleepEffectSpeed, clutchPaddleMode, clutchBitePoint, reserved...]
+    /// 构建设置面盘睡眠和拨片命令（0x2108）。
+    /// 协议格式：[0x21, 0x08, 0x21, 睡眠时间, 睡眠灯效, 睡眠灯效速度, 离合拨片模式, 双离合咬合点, 保留...]
     /// </summary>
     public static byte[] BuildSetWheelSleepAndPaddleCommand(byte sleepTime, byte sleepEffect, byte sleepEffectSpeed,
         byte clutchPaddleMode, byte clutchBitePoint)
@@ -812,7 +1114,7 @@ public class DeviceProtocolService
         return frame;
     }
 
-    /// <summary>Build Get Wheel Sleep and Paddle command (0x2108).</summary>
+    /// <summary>构建获取面盘睡眠和拨片命令（0x2108）。</summary>
     public static byte[] BuildGetWheelSleepAndPaddleCommand()
     {
         var frame = new byte[FrameSize];
@@ -822,7 +1124,7 @@ public class DeviceProtocolService
         return frame;
     }
 
-    /// <summary>Parse Wheel Sleep and Paddle response (0x2108).</summary>
+    /// <summary>解析面盘睡眠和拨片响应（0x2108）。</summary>
     public static WheelSleepAndPaddleResponse? ParseWheelSleepAndPaddleResponse(byte[] data)
     {
         if (data == null || data.Length < 8)
@@ -845,29 +1147,29 @@ public class DeviceProtocolService
     // ════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Build Get Preset Name command frame (64 bytes).
-    /// Protocol: [0x81, 0xD0, 0x21, deviceType, reserved...]
+    /// 构建获取预设名称命令帧（64 字节）。
+    /// 协议格式：[0x81, 0xD0, 0x21, 设备类型, 保留...]
     /// </summary>
     public static byte[] BuildGetPresetNameCommand(DeviceType deviceType)
     {
         var frame = new byte[FrameSize];
-        frame[0] = 0x81;          // Get command
-        frame[1] = 0xD0;          // 0x21D0 LE low byte
-        frame[2] = 0x21;          // 0x21D0 LE high byte
+        frame[0] = 0x81;          // 获取命令
+        frame[1] = 0xD0;          // 0x21D0 小端低字节
+        frame[2] = 0x21;          // 0x21D0 小端高字节
         frame[3] = (byte)deviceType;
         return frame;
     }
 
     /// <summary>
-    /// Build Set Preset Name command frame for a single packet (64 bytes).
-    /// Protocol: [0x21, 0xD0, 0x21, deviceType, totalLen(2B), packetIndex, nameChunk(56B), 0x00]
+    /// 构建单包设置预设名称命令帧（64 字节）。
+    /// 协议格式：[0x21, 0xD0, 0x21, 设备类型, 名称总长度(2B), 数据包索引, 名称数据(56B), 0x00]
     /// </summary>
     public static byte[] BuildSetPresetNameCommand(DeviceType deviceType, byte[] nameBytes, int totalLength, int packetIndex)
     {
         var frame = new byte[FrameSize];
-        frame[0] = 0x21;          // Set command
-        frame[1] = 0xD0;          // 0x21D0 LE low byte
-        frame[2] = 0x21;          // 0x21D0 LE high byte
+        frame[0] = 0x21;          // 设置命令
+        frame[1] = 0xD0;          // 0x21D0 小端低字节
+        frame[2] = 0x21;          // 0x21D0 小端高字节
         frame[3] = (byte)deviceType;
         frame[4] = (byte)(totalLength & 0xFF);
         frame[5] = (byte)((totalLength >> 8) & 0xFF);
@@ -882,8 +1184,8 @@ public class DeviceProtocolService
     }
 
     /// <summary>
-    /// Parse a single preset name response packet.
-    /// Expected: [0xC1, 0xD0, 0x21, deviceType, totalLen(2B), packetIndex, nameData(up to 56B)]
+    /// 解析单个预设名称响应包。
+    /// 预期格式：[0xC1, 0xD0, 0x21, 设备类型, 名称总长度(2B), 数据包索引, 名称数据(最多56B)]
     /// </summary>
     public static PresetNameResponse? ParsePresetNameResponse(byte[] data)
     {
@@ -910,54 +1212,86 @@ public class DeviceProtocolService
     }
 
     /// <summary>
-    /// Send Get Preset Name command and collect multi-packet response.
-    /// Returns the decoded UTF-8 name string, or null on timeout/error.
+    /// 发送获取预设名称命令并收集多包响应。
+    /// 返回解码后的 UTF-8 名称字符串；超时或出错时返回 null。
     /// </summary>
     public async Task<string?> GetPresetNameAsync(string deviceKey, DeviceType deviceType, int timeoutMs = DefaultResponseTimeoutMs)
     {
-        _presetNameCollections.TryRemove(deviceKey, out _);
+        if (timeoutMs <= 0)
+            timeoutMs = DefaultResponseTimeoutMs;
 
-        var cts = new CancellationTokenSource();
-        var tcs = new TaskCompletionSource<string?>();
-        var packets = new List<PresetNameResponse>();
-        var state = new PresetNameCollectionState(packets, tcs, cts);
-        _presetNameCollections[deviceKey] = state;
+        var gate = _deviceCommandLocks.GetOrAdd(deviceKey, _ => new SemaphoreSlim(1, 1));
+        var stopwatch = Stopwatch.StartNew();
+
+        if (!await gate.WaitAsync(timeoutMs).ConfigureAwait(false))
+        {
+            Debug.WriteLine($"[Protocol] 等待预设名读取队列超时 [{deviceKey}] ({timeoutMs}ms)");
+            DevicePresetStateService.UpdateFromDevice(deviceType, deviceKey, null);
+            return null;
+        }
 
         try
         {
-            var cmd = BuildGetPresetNameCommand(deviceType);
-            Debug.WriteLine($"[Protocol] 获取预设名称 [{deviceKey}] deviceType={deviceType}");
-            var ok = _manager.SendToDevice(deviceKey, cmd);
-            if (!ok)
+            var remainingMs = timeoutMs - (int)stopwatch.ElapsedMilliseconds;
+            if (remainingMs <= 0)
             {
-                Debug.WriteLine($"[Protocol] 获取预设名称发送失败 [{deviceKey}]");
+                DevicePresetStateService.UpdateFromDevice(deviceType, deviceKey, null);
                 return null;
             }
 
-            var timeoutTask = Task.Delay(timeoutMs, cts.Token);
-            var completedTask = await Task.WhenAny(tcs.Task, timeoutTask);
+            _presetNameCollections.TryRemove(deviceKey, out _);
 
-            if (completedTask == timeoutTask)
+            var cts = new CancellationTokenSource();
+            var tcs = new TaskCompletionSource<string?>();
+            var packets = new List<PresetNameResponse>();
+            var state = new PresetNameCollectionState(packets, tcs, cts);
+            _presetNameCollections[deviceKey] = state;
+
+            try
             {
-                Debug.WriteLine($"[Protocol] 获取预设名称超时 [{deviceKey}]");
+                var cmd = BuildGetPresetNameCommand(deviceType);
+                Debug.WriteLine($"[Protocol] 获取预设名称 [{deviceKey}] deviceType={deviceType}");
+                var ok = _manager.SendToDevice(deviceKey, cmd);
+                if (!ok)
+                {
+                    Debug.WriteLine($"[Protocol] 获取预设名称发送失败 [{deviceKey}]");
+                    DevicePresetStateService.UpdateFromDevice(deviceType, deviceKey, null);
+                    return null;
+                }
+
+                var timeoutTask = Task.Delay(remainingMs, cts.Token);
+                var completedTask = await Task.WhenAny(tcs.Task, timeoutTask);
+
+                if (completedTask == timeoutTask)
+                {
+                    Debug.WriteLine($"[Protocol] 获取预设名称超时 [{deviceKey}]");
+                    DevicePresetStateService.UpdateFromDevice(deviceType, deviceKey, null);
+                    return null;
+                }
+
+                var name = await tcs.Task;
+                DevicePresetStateService.UpdateFromDevice(deviceType, deviceKey, name);
+                return name;
+            }
+            catch (TaskCanceledException)
+            {
+                DevicePresetStateService.UpdateFromDevice(deviceType, deviceKey, null);
                 return null;
             }
-
-            return await tcs.Task;
-        }
-        catch (TaskCanceledException)
-        {
-            return null;
+            finally
+            {
+                _presetNameCollections.TryRemove(deviceKey, out _);
+            }
         }
         finally
         {
-            _presetNameCollections.TryRemove(deviceKey, out _);
+            gate.Release();
         }
     }
 
     /// <summary>
-    /// Send Set Preset Name command (potentially multi-packet).
-    /// Returns true if all packets were sent successfully.
+    /// 发送设置预设名称命令（可能跨多包）。
+    /// 所有数据包均发送成功时返回 true。
     /// </summary>
     public bool SetPresetName(string deviceKey, DeviceType deviceType, string name)
     {
@@ -984,6 +1318,7 @@ public class DeviceProtocolService
             }
         }
 
+        DevicePresetStateService.UpdateFromDevice(deviceType, deviceKey, name);
         return true;
     }
 }

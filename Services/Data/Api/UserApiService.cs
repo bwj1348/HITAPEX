@@ -18,17 +18,10 @@ public class UserApiService
 
     /// <summary>
     /// API 服务器基础地址（主机根，不含 /api——接口路径已带 /api 前缀）。
-    /// 从用户设置读取，可配置（上线后 IP / 域名会变），默认开发机内网地址；
+    /// 统一由 <see cref="ApiEnvironment"/> 解析：环境变量 &gt; 用户设置 &gt; 内置默认值。
     /// 同时用于拼接头像等媒体资源的完整地址。
     /// </summary>
-    public static string BaseUrl
-    {
-        get
-        {
-            var url = Properties.Settings.Default.ApiBaseUrl;
-            return string.IsNullOrWhiteSpace(url) ? "http://192.168.1.214:1337" : url.TrimEnd('/');
-        }
-    }
+    public static string BaseUrl => ApiEnvironment.BaseUrl;
 
     // ════════════════════════════════════════════════════════════════
     // 登录状态事件
@@ -144,15 +137,33 @@ public class UserApiService
     // 一、验证码注册
     // ════════════════════════════════════════════════════════════════
 
-    /// <summary>注册（发送验证码）—— POST /api/auth/local/register-otp</summary>
-    public async Task<ApiResult<RegisterOtpResponse?>> RegisterOtpAsync(string email, string username, string password)
-        => await _apiClient.PostWrappedAsync<RegisterOtpResponse>("/api/auth/local/register-otp",
-            new { email, username, password = PasswordHasher.Hash(password) });
-
-    /// <summary>验证邮箱（激活 / 验证码登录）并保存 JWT —— POST /api/auth/verify-otp</summary>
-    public async Task<ApiResult<VerifyOtpResponse?>> VerifyOtpAsync(string email, string code)
+    /// <summary>
+    /// 注册（发送验证码）—— POST /api/auth/local/register-otp。
+    /// 新注册流程在"获取验证码"阶段不传密码（password 为 null 时不上送），密码在激活时随 verify-otp 提交；
+    /// 传了 password 则立即入库（兼容旧客户端）。
+    /// </summary>
+    public async Task<ApiResult<RegisterOtpResponse?>> RegisterOtpAsync(string email, string username, string? password = null)
     {
-        var result = await _apiClient.PostWrappedAsync<VerifyOtpResponse>("/api/auth/verify-otp", new { email, code });
+        var body = new Dictionary<string, object> { ["email"] = email, ["username"] = username };
+        if (!string.IsNullOrEmpty(password))
+            body["password"] = PasswordHasher.Hash(password);
+        return await _apiClient.PostWrappedAsync<RegisterOtpResponse>("/api/auth/local/register-otp", body);
+    }
+
+    /// <summary>
+    /// 验证邮箱（激活 / 验证码登录）并保存 JWT —— POST /api/auth/verify-otp。
+    /// 注册激活场景可携带 password（注册时未传密码则必填）与 username（取码后改名以最终提交为准）。
+    /// </summary>
+    public async Task<ApiResult<VerifyOtpResponse?>> VerifyOtpAsync(string email, string code,
+        string? password = null, string? username = null)
+    {
+        var body = new Dictionary<string, object> { ["email"] = email, ["code"] = code };
+        if (!string.IsNullOrEmpty(password))
+            body["password"] = PasswordHasher.Hash(password);
+        if (!string.IsNullOrEmpty(username))
+            body["username"] = username;
+
+        var result = await _apiClient.PostWrappedAsync<VerifyOtpResponse>("/api/auth/verify-otp", body);
         if (result.IsSuccess && !string.IsNullOrEmpty(result.Data?.Jwt))
         {
             CurrentUser = result.Data.User;
@@ -239,12 +250,31 @@ public class UserApiService
             ? new Dictionary<string, string> { ["username"] = username }
             : null;
         var filePaths = new Dictionary<string, string> { ["image"] = filePath };
-        return await _apiClient.PutMultipartAsync<UpdateUserResponse>("/api/auth/update-me", formFields, filePaths);
+        var result = await _apiClient.PutMultipartAsync<UpdateUserResponse>("/api/auth/update-me", formFields, filePaths);
+        if (result.IsSuccess && result.Data != null)
+            PreserveLocalUserFields(result.Data);
+        return result;
     }
 
     /// <summary>修改用户名（需认证）—— PUT /api/auth/update-me（JSON 模式，仅支持 username 字段）</summary>
     public async Task<ApiResult<UpdateUserResponse?>> UpdateUserAsync(string username)
-        => await _apiClient.PutWrappedAsync<UpdateUserResponse>("/api/auth/update-me", new { username });
+    {
+        var result = await _apiClient.PutWrappedAsync<UpdateUserResponse>("/api/auth/update-me", new { username });
+        if (result.IsSuccess && result.Data != null)
+            PreserveLocalUserFields(result.Data);
+        return result;
+    }
+
+    /// <summary>
+    /// 部分接口返回的 user 不含头像 / 注册时间，合并时保留本地已有值，避免资料被覆盖丢失。
+    /// </summary>
+    private void PreserveLocalUserFields(UserInfo user)
+    {
+        if (user.Image == null && CurrentUser?.Image != null)
+            user.Image = CurrentUser.Image;
+        if (string.IsNullOrEmpty(user.CreatedAt) && !string.IsNullOrEmpty(CurrentUser?.CreatedAt))
+            user.CreatedAt = CurrentUser.CreatedAt;
+    }
 
     // ════════════════════════════════════════════════════════════════
     // 七、修改密码 / 忘记密码
@@ -262,9 +292,8 @@ public class UserApiService
             });
         if (result.IsSuccess && !string.IsNullOrEmpty(result.Data?.Jwt))
         {
-            // change-password 响应不含 image 字段，保留当前头像，避免被覆盖丢失
-            if (result.Data!.User.Image == null && CurrentUser?.Image != null)
-                result.Data.User.Image = CurrentUser.Image;
+            // change-password 响应不含 image / createdAt，保留本地已有值，避免被覆盖丢失
+            PreserveLocalUserFields(result.Data!.User);
             CurrentUser = result.Data.User;
             SaveToken(result.Data!.Jwt);
         }
@@ -290,6 +319,41 @@ public class UserApiService
     public async Task<ApiResult<ResetPasswordResponse?>> ResetPasswordAsync(string stepupJwt, string newPassword)
         => await _apiClient.PostWrappedAsync<ResetPasswordResponse>("/api/auth/reset-password",
             new { password = PasswordHasher.Hash(newPassword) }, authToken: stepupJwt);
+
+    // ════════════════════════════════════════════════════════════════
+    // 七-2、换绑邮箱（需认证，两屏流程）
+    // ════════════════════════════════════════════════════════════════
+
+    /// <summary>换绑第一步：校验当前密码（即时反馈，真正的强校验在 send-code）—— POST /api/auth/change-email/verify-password</summary>
+    public async Task<ApiResult<ChangeEmailMessageResponse?>> VerifyEmailChangePasswordAsync(string currentPassword)
+        => await _apiClient.PostWrappedAsync<ChangeEmailMessageResponse>("/api/auth/change-email/verify-password",
+            new { password = PasswordHasher.Hash(currentPassword) });
+
+    /// <summary>
+    /// 换绑第二步：向新邮箱发送验证码 —— POST /api/auth/change-email/send-code。
+    /// password 是服务端强制校验的安全闸门（客户端不可绕过），验证码与 new_email 在服务端一一绑定。
+    /// </summary>
+    public async Task<ApiResult<ChangeEmailMessageResponse?>> SendEmailChangeCodeAsync(string currentPassword, string newEmail)
+        => await _apiClient.PostWrappedAsync<ChangeEmailMessageResponse>("/api/auth/change-email/send-code",
+            new { password = PasswordHasher.Hash(currentPassword), new_email = newEmail });
+
+    /// <summary>
+    /// 换绑第三步：确认换绑 —— POST /api/auth/change-email/confirm（只传 code，绑定目标以服务端记录为准）。
+    /// 成功后会话保持不变（不登出），就地更新本地 CurrentUser 并通知 UI 刷新。
+    /// </summary>
+    public async Task<ApiResult<ChangeEmailConfirmResponse?>> ConfirmEmailChangeAsync(string code)
+    {
+        var result = await _apiClient.PostWrappedAsync<ChangeEmailConfirmResponse>(
+            "/api/auth/change-email/confirm", new { code });
+        if (result.IsSuccess && result.Data != null)
+        {
+            // confirm 响应不含 image / createdAt，保留本地已有值，避免被覆盖丢失
+            PreserveLocalUserFields(result.Data.User);
+            CurrentUser = result.Data.User;
+            NotifyLoginStateChanged();
+        }
+        return result;
+    }
 
     // ════════════════════════════════════════════════════════════════
     // 八、云预设管理
@@ -330,8 +394,12 @@ public class UserApiService
 public class UserInfo
 {
     [JsonPropertyName("id")] public int Id { get; set; }
+    /// <summary>8 位纯数字唯一标识（字符串），不可修改；需要对外展示唯一标识时用它。</summary>
+    [JsonPropertyName("uid")] public string Uid { get; set; } = string.Empty;
     [JsonPropertyName("username")] public string Username { get; set; } = string.Empty;
     [JsonPropertyName("email")] public string Email { get; set; } = string.Empty;
+    /// <summary>账号注册时间（ISO 8601，UTC）；仅 users/me 等完整用户接口返回。</summary>
+    [JsonPropertyName("createdAt")] public string? CreatedAt { get; set; }
     [JsonPropertyName("confirmed")] public bool Confirmed { get; set; }
     [JsonPropertyName("blocked")] public bool Blocked { get; set; }
     [JsonPropertyName("image")] public UserImageInfo? Image { get; set; }
@@ -355,6 +423,8 @@ public class ForgotPasswordResponse { [JsonPropertyName("message")] public strin
 public class ResetPasswordResponse { [JsonPropertyName("message")] public string? Message { get; set; } }
 public class AuthLocalResponse { [JsonPropertyName("jwt")] public string Jwt { get; set; } = string.Empty; [JsonPropertyName("user")] public UserInfo User { get; set; } = new(); }
 public class VerifyStepupResponse { [JsonPropertyName("stepup_jwt")] public string StepupJwt { get; set; } = string.Empty; }
+public class ChangeEmailMessageResponse { [JsonPropertyName("message")] public string? Message { get; set; } }
+public class ChangeEmailConfirmResponse { [JsonPropertyName("user")] public UserInfo User { get; set; } = new(); [JsonPropertyName("message")] public string? Message { get; set; } }
 
 /// <summary>
 /// 用户云预设条目（UserPreset）：config_data 结构由客户端约定（服务端不校验内部字段），
@@ -380,6 +450,8 @@ public class ImportedPresetEntry
 public class ImportedPresetOwner
 {
     [JsonPropertyName("username")] public string? Username { get; set; }
+    /// <summary>作者 uid（8 位数字），需要唯一区分作者时用它。</summary>
+    [JsonPropertyName("uid")] public string? Uid { get; set; }
 }
 
 /// <summary>
@@ -391,6 +463,7 @@ public class UserPresetConfigData
     public string Name { get; set; } = string.Empty;
     public List<string> Games { get; set; } = new();
     public int DeviceType { get; set; }
+    public string DeviceName { get; set; } = string.Empty;
     public PedalPresetSnapshot? PedalParameters { get; set; }
     public WheelPresetSnapshot? WheelParameters { get; set; }
     public BasePresetSnapshot? BaseParameters { get; set; }

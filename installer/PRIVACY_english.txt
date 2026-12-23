@@ -1,0 +1,28 @@
+Privacy Policy
+Last Updated: December 2025
+
+HITAPEX ("the Software") respects your privacy. This Privacy Policy explains how we collect, use, store, and protect information when you install and use the Software.
+
+1. Information We Collect
+- Account information: the email address and username you provide when registering or signing in.
+- Device information: connected HITAPEX hardware models, firmware versions, and connection status, used for device identification and firmware updates.
+- Game information: names and process information of running games, used to identify games and apply the corresponding presets.
+- Diagnostic information: software version, error logs, and running status, used to troubleshoot issues and improve product quality.
+
+2. How We Use Information
+We use the information above to provide device configuration, preset synchronization, and telemetry features; to check for and install software and firmware updates; to respond to your support requests; and to improve product experience and stability.
+
+3. Storage and Protection
+Account and device information is stored on our servers with encrypted transmission and access controls. Local configuration, presets, and caches are stored on your computer. We retain information only for as long as necessary for the purposes described above.
+
+4. Sharing
+We do not sell your personal information or disclose it to unrelated third parties, except where required by law or with your explicit consent.
+
+5. Your Rights
+You may request access to, correction of, or deletion of your account information, and you may stop using and uninstall the Software to stop further data collection.
+
+6. Contact Us
+If you have any questions about this Privacy Policy, please contact: support@chengyou.com
+
+7. Policy Updates
+We may update this Privacy Policy from time to time. Updated versions will be released together with the Software.

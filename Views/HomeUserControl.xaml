@@ -275,12 +275,12 @@
                             <TextBlock Grid.Column="0" Text="{lex:Loc Home.ButtonResponse}" FontSize="16" Foreground="#EEEEEE" VerticalAlignment="Center"/>
                             
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Border Width="12" Height="12" Background="#C60E0E" Margin="0,0,3,0">
+                                <Border x:Name="ButtonResponseDot" Width="12" Height="12" Background="#C60E0E" Margin="0,0,3,0" Opacity="0.25">
                                     <Border.Effect>
                                         <DropShadowEffect Color="#FF0000" BlurRadius="6" ShadowDepth="0" Opacity="1"/>
                                     </Border.Effect>
                                 </Border>
-                                <TextBlock Text="R5" FontSize="14" FontWeight="Medium" Foreground="#EEEEEE" VerticalAlignment="Center" FontFamily="{StaticResource OrbitronFont}"/>
+                                <TextBlock x:Name="ButtonResponseText" Text="---" FontSize="14" FontWeight="Medium" Foreground="#EEEEEE" VerticalAlignment="Center" FontFamily="{StaticResource OrbitronFont}"/>
                             </StackPanel>
                         </Grid>
 
@@ -643,7 +643,7 @@
                                                 </PathGeometry>
                                             </Grid.Clip>
 
-                                            <Image Source="{Binding CoverImageUrl}" Stretch="Fill"/>
+                                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GameCoverTemplate}"/>
 
                                             <Grid>
                                                 <Grid.Background>

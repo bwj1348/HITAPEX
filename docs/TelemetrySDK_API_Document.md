@@ -1,32 +1,35 @@
 # TelemetrySDK API 文档
 
-> **SDK 版本 1.1.0**
-> 本文档为交付文档，与 `TelemetrySDK.dll` 同版本；C# 侧全部结构体 / 枚举 / 常量定义在文档内可直接粘贴（见 4.4 / 8.2 / 10.3 / 附录 A）。
+> **SDK 版本 2.0.0** · Windows x64 · `GetSDKVersion() == 20000`
+>
+> **从 1.x 升级时，请同时替换 DLL 和客户端的 `NormalizedData` 定义。** 两版都是 512 字节，2.0.0 在偏移 263 插入了 `validFlagsHigh`。iRacing 扭矩数组从偏移 263 移至 271，手刹、制动力分配等后续字段也后移 8 字节。启动自检见 2.2，完整布局见 4.1，C# 声明的组合方式见附录 A。
 
 ## 修订历史
 
 | 文档轮次 | SDK 版本 | 日期 | 说明 |
 |---|---|---|---|
-| 第六轮 | 1.1.0 | 2026-09-17 | 状态机解耦（无新增导出 API，C ABI 不变）：新增 SDK 内部 30Hz 新鲜度采样线程——SHM 游戏的 WAITING_DATA → CONNECTED → STALE 推进不再依赖客户端轮询 GetTelemetryData（与 UDP 收包线程 / iRacing 事件线程行为对齐），GetTelemetryStatus 随 Start 后随时可查；§2.4 / §3.1 / §3.2 / §3.10 / §10.2 相应改写（删除第五轮的"等状态变绿再取数会永久停在 WAITING_DATA"警示——该坑已根除）。勘误：UNKNOWN_AGE 并非不可达——WRC8/9/10 补丁协议无逐帧计数器仍处于该状态（1.0.0 文档表述有误，本轮一并修正） |
-| 第五轮（勘误） | 1.0.0 | 2026-09-17 | 调用模型勘误（SDK 代码与 ABI 零变更，纯文档修正）：新增 2.4 标准调用流程——明确纯拉取模型（Start 只建会话不交付数据）、Start 后立即轮询；勘误 §3.1/§3.2/§3.10/§10.2 四处误导表述——SHM 游戏的连接状态推进（WAITING_DATA → CONNECTED）依赖客户端持续调用 GetTelemetryData，"等状态变绿再取数"会永久停在 WAITING_DATA（UDP 游戏因 SDK 后台收包线程自动刷新状态而不受影响） |
-| 第四轮（交付终轮） | 1.0.0 | 2026-09-05 | 首个正式版（优化阶段 0-4 + SHM 新鲜度统一化收官，无新增导出 API、ABI 不变）：SHM 新鲜度全游戏接入（R3E/AMS2/SCS/RF2/LMU 补齐，全部适配器提供 dataAge，UNKNOWN_AGE 实际不可达、枚举保留为 ABI 兼容）；dataAgeMs 语义按传输方式分家 + 暂停语义差异说明；StartTelemetry 补充 iRacing 游戏进程前置条件与重试模式。交付前调用方视角审视追加：勘误 §3.2 返回值语义（true ≠ 数据已到达）与 §3.5 掩码静/动态表述（GetSupportedFlags 为启动快照、iRacing 实时以 validFlags 为准）；新增 8.1 UDP 默认监听端口表、10.5 恢复语义与重入安全、附录 A C# 声明全集 |
+| 第九轮勘误 | 2.0.0 | 2026-12-21 | 经交付方确认，偏移 271–294 为 iRacing 原生扭矩数组。更新布局说明、C# 声明和轮询要求。DLL 版本和结构体大小不变。 |
+| 第九轮 | 2.0.0 | 2026-12-21 | 更新 512 字节布局与 C# 绑定。支持掩码扩为两个 64 位整数，新增位 59–61。补充 F1 26 赛制判断、Wreckfest 2、各游戏默认端口和端口覆盖示例。 |
+| 第八轮 | 1.2.0 | 2026-10-29 | 第四批实测收官·掩码终版刷入（SDK 版本与 ABI 不变，数据支持面更新）：bit 46-58 支持掩码随《遥测支持》表终版逐游戏声明（全 33 游戏列对齐，"部分支持"按支持折叠）；SCS 补声明 gearLabel（bit 5）；SDKTester 第四批参数区恢复掩码检查（N/A 语义与其他参数区一致）。**勘正：currentSector 值域 1-3 → 1-32**（场地赛 1-3；拉力赛段制 split 可 >3，DR2 单赛段实测 7-8），`4.2 / 附录 A 同步；`3.5 补"简单接入只看 validFlags"定位语 |
+| 第七轮 | 1.2.0 | 2026-10-15 | 第四批参数扩展·基本盘（无新增导出 API，C ABI 不变，总体积仍 512B）：NormalizedData 新增 13 字段（位 46-58）——手刹 / 制动力分配（前%）/ 差速器（油门侧%）/ 油压（kPa）/ 超车模式 / 本圈 ERS 释放回收（各占预算 %）/ 车灯（开关 bool）/ 当前赛段（1-3）/ 圈时差（对最快圈，可正可负）/ 预计圈时 / 前后车差距（秒）。**本版本全游戏均未声明新位**（数据行为与 1.1.0 等价），映射随 SDK 后续版本逐游戏实装。`4 / `5 / 附录 A 同步（含补录 PMR / Rennsport 两个 GameId）；附录 A 常量 46 → 59 个 |
+| 第六轮 | 1.1.0 | 2026-09-17 | 状态机解耦（无新增导出 API，C ABI 不变）：新增 SDK 内部 30Hz 新鲜度采样线程——SHM 游戏的 WAITING_DATA → CONNECTED → STALE 推进不再依赖客户端轮询 GetTelemetryData（与 UDP 收包线程 / iRacing 事件线程行为对齐），GetTelemetryStatus 随 Start 后随时可查；`2.4 / `3.1 / `3.2 / `3.10 / `10.2 相应改写（删除第五轮的"等状态变绿再取数会永久停在 WAITING_DATA"警示——该坑已根除）。勘误：UNKNOWN_AGE 并非不可达——WRC8/9/10 补丁协议无逐帧计数器仍处于该状态（1.0.0 文档表述有误，本轮一并修正） |
+| 第五轮（勘误） | 1.0.0 | 2026-09-17 | 调用模型勘误（SDK 代码与 ABI 零变更，纯文档修正）：新增 2.4 标准调用流程——明确纯拉取模型（Start 只建会话不交付数据）、Start 后立即轮询；勘误 `3.1/`3.2/`3.10/`10.2 四处误导表述——SHM 游戏的连接状态推进（WAITING_DATA → CONNECTED）依赖客户端持续调用 GetTelemetryData，"等状态变绿再取数"会永久停在 WAITING_DATA（UDP 游戏因 SDK 后台收包线程自动刷新状态而不受影响） |
+| 第四轮（交付终轮） | 1.0.0 | 2026-09-05 | 首个正式版（优化阶段 0-4 + SHM 新鲜度统一化收官，无新增导出 API、ABI 不变）：SHM 新鲜度全游戏接入（R3E/AMS2/SCS/RF2/LMU 补齐，全部适配器提供 dataAge，UNKNOWN_AGE 实际不可达、枚举保留为 ABI 兼容）；dataAgeMs 语义按传输方式分家 + 暂停语义差异说明；StartTelemetry 补充 iRacing 游戏进程前置条件与重试模式。交付前调用方视角审视追加：勘误 `3.2 返回值语义（true ≠ 数据已到达）与 `3.5 掩码静/动态表述（GetSupportedFlags 为启动快照、iRacing 实时以 validFlags 为准）；新增 8.1 UDP 默认监听端口表、10.5 恢复语义与重入安全、附录 A C# 声明全集 |
 | 第三轮 | 0.4.0 | 2026-09-03 | 链路健壮性（无新增导出 API，ABI 不变）：UDP 断连恢复——recvfrom 瞬时错误不再永久断流（旧版一次错误即数据冻结），恢复发包自动自愈；SHM 新鲜度采样——AC/ACC/ACRally/ACEvo（physics packetId）与 iRacing（tickCount）脱离 UNKNOWN_AGE，游戏退出/冻结可感知（STALE）；WAITING_DATA 语义扩展到 SHM 空映射。状态机六态不变 |
 | 第二轮 | 0.3.0 | 2026-09-02 | 新增错误处理三 API：GetLastTelemetryError / GetLastTelemetryErrorMessage（中文 UTF-8 消息）/ GetTelemetryStatus（SDK/连接状态机 + 数据新鲜度）。第 10 节占位替换为正式内容。数据契约（NormalizedData 布局 / validFlags 位表）与 0.2.0 一致，无破坏性变更 |
-| 第一轮 | 0.2.0 | 2026-09-02 | 契约冻结后整体重写：字段七段分组重排（位号 0-45 跟排）、滑移三参数/raceFlag/test1-8 删除、旗语 11 独立 bool、支持掩码表按实测矩阵刷真、新增 GetSDKVersion / SetUDPSettings / SetRangeCheckEnabled 三个 API。旧 2.0.0 版次文档作废（布局已全面变更，其中 C# 定义不可再引用） |
+| 第一轮 | 0.2.0 | 2026-09-02 | 重排字段与位号，旗语改为 11 个独立布尔值，新增 GetSDKVersion、SetUDPSettings 和 SetRangeCheckEnabled。 |
 | — | 0.1.0 | 2026-09-01 | 阶段 0 基础设施：版本号体系（宏单一来源 + .rc 资源）、post-build 拷 DLL |
-| （历史） | — | 2026-06-29 | 旧版文档 v2.0.0（已废弃） |
+| （历史） | — | 2026-06-29 | 早期文档曾使用同名版次，已归档。接入时以 DLL 的 SDK 版本号为准。 |
 
 ---
 
 ## 1. 概述
 
-**一句话定位**：把 20+ 款赛车模拟游戏的异构遥测协议（共享内存 / UDP）统一成 `NormalizedData`（512 字节），编译为 `TelemetrySDK.dll`（C 接口），供 C# 或任何支持 C ABI 的语言调用。
+`TelemetrySDK.dll` 通过 C 接口向客户端提供统一的赛车遥测数据。SDK 从共享内存或 UDP 获取游戏数据，完成单位换算、字段映射和边界校验。客户端调用 `GetTelemetryData` 读取最新的 `NormalizedData`。
 
-**数据流**：游戏遥测源 →（共享内存读取 / UDP 接收线程）→ 适配器归一化（字段映射 + 单位换算 + 派生判定）→ 健康层校验 → `GetTelemetryData` 输出。
-
-**核心机制**：`validFlags` 位掩码标记每个字段是否被当前游戏支持/投递——客户端判断字段有效性的**唯一权威**。
-
-**支持矩阵**：62 参数 × 31 游戏的支持与否**不在本文档内**，唯一权威是《遥测支持》表——随包交付 `遥测支持.csv` 快照，线上文档同步维护、随时可查最新版（实测定稿）。
+- **选择游戏**时查第 7 节的 34 个有效 `GameId`。随附的《遥测支持.csv》包含 71 个参数行和 35 个游戏或格式列，F1 25 和 F1 26 分列，共用启动入口。
+- **读取字段**时查本帧的 `validFlags` 和 `validFlagsHigh`。例如，先判断游戏是否提供直道模式状态，再读取该状态的开关值。详见第 5 节。
+- **判断连接和数据新鲜度**时查 `GetTelemetryStatus`。UDP 默认端口、修改和恢复方法见第 8 节。
 
 ---
 
@@ -37,47 +40,56 @@
 - `TelemetrySDK.dll`（x64）放到客户端可执行文件同目录；平台位数必须一致。
 - DLL 静态链接 VC 运行库（`/MT`），无需安装 VC_redist，无其他依赖文件。
 
-### 2.2 启动自检（推荐模式）
+### 2.2 启动时检查 DLL 和字段偏移
 
-客户端启动时先调 `GetSDKVersion()` 并显示在 UI（如标题栏），一举两得：
-
-1. P/Invoke 全链路自检——能出版本号即说明 DLL 加载、导出函数、调用约定全部正常；
-2. **陈旧 DLL 探测器**——显示值与预期不符 = 手动拷 DLL 忘了，一眼可判。
+下面的示例按 2.0 系列布局接入。先核对 SDK 主版本，再用 `Marshal.SizeOf` 和 `Marshal.OffsetOf` 检查 C# 封送后的结构。偏移从 0 开始，以字节计。使用附录 A 所列声明，在首次启动遥测前执行一次。
 
 ```csharp
-try
-{
-    int v = TelemetryAPI.GetSDKVersion();            // 1.0.0 → 10000
-    string ver = $"{v / 10000}.{(v / 100) % 100}.{v % 100}";
-    Title = $"TelemetrySDK {ver}";
-}
-catch (DllNotFoundException)
-{
-    // WPF 无全局异常处理，不兜底会白屏闪退——必须 try/catch 并给出提示
-    MessageBox.Show("未找到 TelemetrySDK.dll");
-}
+int version = TelemetryAPI.GetSDKVersion();
+if (version / 10000 != 2)
+    throw new InvalidOperationException($"需要 TelemetrySDK 2.x，实际版本编码为 {version}");
+
+if (Marshal.SizeOf<NormalizedData>() != 512 ||
+    Marshal.OffsetOf<NormalizedData>(nameof(NormalizedData.validFlags)).ToInt32() != 255 ||
+    Marshal.OffsetOf<NormalizedData>(nameof(NormalizedData.validFlagsHigh)).ToInt32() != 263 ||
+    Marshal.OffsetOf<NormalizedData>(nameof(NormalizedData.steeringWheelTorqueST)).ToInt32() != 271 ||
+    Marshal.OffsetOf<NormalizedData>(nameof(NormalizedData.handbrake)).ToInt32() != 295 ||
+    Marshal.OffsetOf<NormalizedData>(nameof(NormalizedData.isStraightModeActive)).ToInt32() != 343)
+    throw new InvalidOperationException("NormalizedData 布局不匹配，请核对第 4.4 节");
 ```
+
+加载失败时，先检查 `TelemetrySDK.dll` 的位置和进程位数。若版本或偏移检查失败，更新客户端声明和 DLL 后再启动。
 
 ### 2.3 最小调用链
 
+以下控制台示例轮询约 5 秒。图形界面可在定时器中执行循环体，关闭窗口时停止会话。
+
 ```csharp
-// 1. 启动（以 F1 25 为例）
-if (!TelemetryAPI.StartTelemetry((int)GameId.F1_2025))
-    return; // 启动失败：gameId 非法 / 数据源初始化失败
+int gameId = (int)GameId.F1_2025;  // F1 25 和 F1 26 共用
+if (!TelemetryAPI.StartTelemetry(gameId))
+    throw new InvalidOperationException($"启动失败，错误码 {TelemetryAPI.GetLastTelemetryError()}");
 
-// 2. 每帧轮询（30-60Hz，与 UI 帧率一致；Start 后立即开始，不等连接状态——见 2.4）
-var data = new NormalizedData();
-if (TelemetryAPI.GetTelemetryData(ref data))
+try
 {
-    if ((data.validFlags & ValidFlags.Speed) != 0)      // 先判位再用值
-        speedText.Text = data.speed.ToString("F1");
-    if ((data.validFlags & ValidFlags.TyrePressure) != 0)
-        flText.Text = data.tyrePressure[0].ToString("F1"); // [0]=FL
+    var data = new NormalizedData();
+    var status = new TelemetryStatus();
+    for (int i = 0; i < 150; i++)
+    {
+        if (!TelemetryAPI.GetTelemetryData(ref data)) break;
+        TelemetryAPI.GetTelemetryStatus(ref status);
+        if (status.connState == (int)TelemetryConnState.Connected &&
+            (data.validFlags & ValidFlags.Speed) != 0)
+            Console.WriteLine($"{data.speed:F1} km/h");
+        System.Threading.Thread.Sleep(33);
+    }
 }
-
-// 3. 退出前停止（幂等，可重复调用）
-TelemetryAPI.StopTelemetry();
+finally
+{
+    TelemetryAPI.StopTelemetry();
+}
 ```
+
+示例只在 F1 连接正常时显示速度。接入 WRC 8/9/10 时也要处理 `UnknownAge`，详见 10.2。
 
 切换游戏 = `StopTelemetry()` → `StartTelemetry(新gameId)`。同一时刻只有一个会话。运行中直接再调 `StartTelemetry`（同游戏或换游戏）也是安全的——内部会自动停止旧会话后切换，手动 Stop 只是更显式（详见 10.5）。
 
@@ -91,11 +103,11 @@ StartTelemetry(gameId)
    ├─ false → GetLastTelemetryError() 查因
    │           （iRacing GAME_NOT_RUNNING：提示开游戏后重调 Start；其余码提示重试）
    │
-   └─ true ─→ 立即进入轮询循环（30-60Hz，与 UI 帧率一致）
+   └─ true ─→ 立即进入轮询循环（一般 30–60 Hz，iRacing 完整扭矩波形至少 60 Hz）
         ┌────────────────────────────────────────────────────────┐
         │ GetTelemetryData(ref data)  ← 每帧必调，唯一取数出口     │
         │ GetTelemetryStatus(ref st)  ← 可选显示（状态自动推进）   │
-        │（按 st.connState 刷状态灯；按 data.validFlags 判位取值）  │
+        │ 按 st.connState 刷新状态灯，按本帧掩码判位取值          │
         └────────────────────────────────────────────────────────┘
    退出前 StopTelemetry()（幂等）；切游戏 = Stop → Start(新 gameId)
 ```
@@ -103,9 +115,9 @@ StartTelemetry(gameId)
 **规则速记**：
 
 1. **Start 后立即轮询取数，不等任何状态**。取数与状态是两条独立通路：状态灯由 SDK 内部采样自动刷新，取数只能靠本循环（SDK 无推送无回调）。
-2. `GetTelemetryData` 是唯一取数出口。WAITING_DATA 期间调用返回 `true` + 全 0 数据属正常现象，持续调用即可。
+2. 等待首包期间，`GetTelemetryData` 可以返回 `true`。此时数值可能仍是初值，支持位也可能已置位。
 3. `GetTelemetryStatus` 纯只读快照，只做显示，不作为任何取数分支的前置条件。
-4. 轮询频率 ≠ 数据更新频率（适配器缓存最新帧），30-60Hz 足够。
+4. SDK 缓存最新帧。普通遥测建议以 30–60 Hz 轮询。读取 iRacing 完整力反馈波形时请至少以 60 Hz 轮询，详见第 4.5 节。
 
 ---
 
@@ -121,7 +133,7 @@ bool StartTelemetry(int gameId);
 
 传入 `GameId`，内部创建对应适配器并连接数据源。`true` = 初始化成功（**不代表立即有数据**——数据在游戏开始发送/写入后到达，新鲜度走 3.10 GetTelemetryStatus）。`false` = 失败，失败原因用 `GetLastTelemetryError()` 查询（5 类错误码 + 中文消息，见第 10 节）。**运行中重复调用是安全的**——内部先自动停止当前会话再启动新会话，不会报错或泄漏资源（详见 10.5）。
 
-**iRacing 前置条件**（全 SDK 唯一）：iRacing 要求游戏进程已在运行才能启动成功——sim 未开时返回 `false + TEL_ERR_GAME_NOT_RUNNING`。这是协议本质约束（共享内存与数据有效事件由 sim 进程创建），不是缺陷。客户端处理模式：收到 `GAME_NOT_RUNNING` → 提示用户启动游戏 → 开好后**重调一次 `StartTelemetry`** 即恢复，不要弹致命错误死框（它是"环境未就绪"可重试恢复）。其余游戏 `StartTelemetry` 必成功，游戏后开靠 `WAITING_DATA → CONNECTED` 自动接上（SDK 内部采样线程自动推进，无需客户端干预），无需重试。
+**iRacing** 需要先启动模拟器进程。若返回 `TEL_ERR_GAME_NOT_RUNNING`，待游戏建立共享内存后重新调用 `StartTelemetry`。UDP 监听类游戏可以先启动 SDK，再由游戏发送遥测。若监听端口被占用，请按第 8 节调整端口。
 
 ### 3.2 GetTelemetryData
 
@@ -129,7 +141,7 @@ bool StartTelemetry(int gameId);
 bool GetTelemetryData(NormalizedData* outData);
 ```
 
-由客户端按帧主动调用（建议 30-60Hz，完整流程见 2.4）。SDK 不推送数据——本函数是获取遥测数据的**唯一途径**，不调用则数据不流动。SDK 将最新归一化数据（含健康层校验）填入 `outData`，同时写入 `validFlags`。**返回值**：`true` = SDK 会话存在（已 StartTelemetry 且未 Stop）；`false` = 未启动或 `outData` 为空指针。**`true` 不代表数据已到达**——数据未到（WAITING_DATA / STALE）时适配器静默返回，`outData` 保持调用方上次传入的内容（首次调用即复用实例的初值），`validFlags` 仍为该游戏支持掩码。数据到达性一律走 3.10 GetTelemetryStatus，两者职责分离。
+普通遥测建议以 30–60 Hz 轮询，iRacing 完整力反馈波形要求至少 60 Hz。会话已启动且 `outData` 指针有效时返回 `true`，其余情况返回 `false`。每次成功调用都会写入 `validFlags` 和 `validFlagsHigh`。等待首包或数据停更时，业务字段可能保留初值或上一帧的值。用 `GetTelemetryStatus` 判断连接状态和新鲜度。
 
 C# 侧传 `ref NormalizedData`；建议固定一个结构体实例反复复用（`new` 即零初始化），不要每帧 new。
 
@@ -149,7 +161,7 @@ void StopTelemetry();
 int GetSDKVersion();
 ```
 
-返回版本号 int 编码：`主*10000 + 次*100 + 修订`（1.0.0 → 10000）。推荐用法见 2.2 启动自检。
+版本编码为 `主版本 × 10000 + 次版本 × 100 + 修订版本`。2.0.0 返回 `20000`。启动自检见 2.2。
 
 ### 3.5 GetSupportedFlags
 
@@ -157,17 +169,15 @@ int GetSDKVersion();
 uint64_t GetSupportedFlags();
 ```
 
-返回当前游戏**声明支持**的字段掩码（`StartTelemetry` 成功后调用；**未启动 / Start 失败后返回 0**）。与 `validFlags` 的区别：
+`GetSupportedFlags()` 返回 `StartTelemetry` 成功时保存的**低 64 位快照**。未启动、启动失败或停止后返回 0。可用它预先安排界面，运行中请按第 5 节读取本帧掩码。
 
-| | 语义 | 时机 |
+| 读取位置 | 位号 | 更新时机 |
 |---|---|---|
-| `GetSupportedFlags()` | 该游戏**能力面**（协议层能提供什么）的**启动时快照** | StartTelemetry 成功时取一次，之后不变 |
-| `data.validFlags` | 支持掩码的**逐帧写入**——iRacing 为运行时动态重算（换车/换会话时重扫变量表），其余游戏每帧查静态表、值恒等于快照 | 每帧随 `GetTelemetryData` 写入 |
+| `GetSupportedFlags()` | 0–63 | 成功启动时保存，再次启动时重新获取 |
+| `data.validFlags` | 0–63 | 每次成功取数时写入，包含当前适用的动态位 |
+| `data.validFlagsHigh` | 64–127 | 每次成功取数时写入，2.0.0 中为 0 |
 
-两点注意：
-
-1. **`validFlags` 与数据到达性无关**——它只声明"该游戏协议层支持这些字段"，本帧数据是否真的到达走 3.10 GetTelemetryStatus（返回值语义见 3.2）；
-2. **iRacing 特例**：支持的变量集合随车型变化（Ferrari 296 有 ERS、MX-5 Cup 没有），SDK 在换车/换会话时自动更新掩码。**实时能力面以 `data.validFlags` 为准**——若 StartTelemetry 时 sim 还停在主菜单，`GetSupportedFlags()` 快照可能偏小，进入驾驶后 `data.validFlags` 会更新为完整掩码。其余游戏两者恒等。
+**iRacing** 会随车型和会话重新扫描可用变量。**F1** 的启动快照只含系列共用位，满足 2026 赛制条件后，帧掩码才会增加位 59–61。缓存启动快照会漏掉这些变化。
 
 ### 3.6 SetUDPSettings
 
@@ -175,12 +185,7 @@ uint64_t GetSupportedFlags();
 bool SetUDPSettings(int gameId, const TelemetryUDPSettings* settings);
 ```
 
-UDP 监听端口自定义 + 原始包 fan-out 转发（详见第 8 节）。要点：
-
-- 仅适用于 UDP 适配器（F1 系列 / Forza / DiRT / EA WRC / WRC Generations / LFS / BeamNG / RBR）；共享内存游戏传参返回 `false`；
-- **必须在 `StartTelemetry` 之前调用**；修改配置需 Stop/Start 后生效（无运行中热更新）；
-- `settings = nullptr` 表示清除该游戏配置、恢复默认；
-- 配置按 gameId 持久保存在 SDK 内部表，**跨 Start/Stop 会话有效**。
+按 `gameId` 保存监听端口和原始 UDP 包转发目标。设置成功返回 `true`，在下次 `StartTelemetry(gameId)` 时生效。传入空指针可清除该 ID 的配置。支持范围、参数校验及 C# 示例见第 8 节。
 
 ### 3.7 SetRangeCheckEnabled
 
@@ -217,25 +222,36 @@ C# 侧用 `byte[]` 接收后 `Encoding.UTF8` 解码（P/Invoke 声明见附录 A
 bool GetTelemetryStatus(TelemetryStatus* outStatus);
 ```
 
-SDK/连接状态快照（20 字节结构体，字段语义见第 10 节状态机）。**每帧现算、无内部状态变量**；未启动（IDLE）时返回 `true` + 全默认字段；仅 `outStatus = null` 返回 `false`。
+读取 20 字节的状态快照。仅当 `outStatus` 为空指针时返回 `false`。SDK 未启动时返回 `true`，连接状态为 `IDLE`，`lastError` 仍可用于诊断启动失败。
 
-与 `GetTelemetryData` 的职责分离：后者的 bool 返回值**语义不变**（适配器断连时 Update 静默返回、outData 保持上一帧数据仍返回 `true`，ABI 兼容）——数据新鲜度/连接状态一律走本接口。
-
-本函数是**纯只读快照**——1.1.0 起全部游戏的状态推进均由 SDK 内部自动完成（UDP = 收包线程 / iRacing = 事件线程 / 其余共享内存游戏 = 30Hz 采样线程），Start 后随时调用随时有效，不依赖 `GetTelemetryData` 轮询（完整流程见 2.4）。注意状态反映的是**数据链路**而非客户端消费：`CONNECTED` 只代表游戏正在写入数据，不代表客户端已通过 `GetTelemetryData` 取到过帧——"是否已收到首帧"这类语义由客户端自行记录。
+SDK 独立更新链路状态。UDP 收包会刷新数据年龄，即使收到的包无法解析为完整遥测帧。`CONNECTED` 表示链路近期有数据，具体字段按第 5 节判定。
 
 ---
 
 ## 4. NormalizedData 数据布局
 
-### 4.1 布局总则
+### 4.1 2.0.0 内存布局与迁移
 
-- **512 字节固定体积**，`#pragma pack(1)` 逐字节紧凑排列，C# 必须用 `Pack = 1`；
-- **字段物理顺序 = VALID 位号（0-45）**，对照第 5 节位表；
-- 分组 = 数据流方向：驾驶输入 → 车辆动态 → 轮胎 → 动力系统 → 辅助系统 → 赛事状态 → 元信息；
-- **布局已冻结**（2026-09-01 蓝图定稿）：增删/挪位字段 = 破坏性变更（major 版本），新增字段只能吃 `_reserved`；
-- 当前用量 263 字节 + `_reserved[249]` = 512。
+`NormalizedData` 固定为 **512 字节，按 1 字节对齐**。C++ 使用 `#pragma pack(1)`，C# 使用 `LayoutKind.Sequential, Pack = 1`。下表中的偏移是从结构体起点计算的字节位置。第 5 节的位号用于查掩码，两者分别计算。
 
-### 4.2 字段表（位号 = 物理顺序）
+| 起始偏移 | 字节数 | 字段或区域 | 客户端处理 |
+|---:|---:|---|---|
+| 0 | 255 | `throttle` 至 `isVscActive` | 位 0–45，包含 11 个旗语状态 |
+| 255 | 8 | `validFlags` | 低 64 位，`uint64_t` / `ulong` |
+| 263 | 8 | `validFlagsHigh` | 新增的高 64 位，`uint64_t` / `ulong` |
+| 271 | 24 | `steeringWheelTorqueST[6]` | iRacing 方向盘力反馈扭矩，6 个连续的 `float`，单位 N·m |
+| 295 | 46 | `handbrake` 至 `gapBehind` | 位 46–58，相对 1.x 后移 8 字节 |
+| 341 | 1 | `isOvertakeAvailable` | 位 59 |
+| 342 | 1 | `isStraightModeAvailable` | 位 60 |
+| 343 | 1 | `isStraightModeActive` | 位 61 |
+| 344 | 120 | `_reserved` | 保留空间 |
+| 464 | 48 | SDK 尾部内部区 | C# 用 `_sdkTail[48]` 占位，至偏移 511 结束 |
+
+从 1.x 迁移时，请用第 4.4 节的定义整体替换客户端里的旧结构。两个掩码紧挨排列，中间没有填充字节。客户端可读取偏移 271 的扭矩数组，忽略 `_reserved` 和 `_sdkTail`。`TelemetryStatus` 和 UDP 配置结构各有自己的对齐规则。
+
+### 4.2 字段表
+
+`f` 表示 32 位浮点数，`i` 表示 32 位有符号整数，`b` 表示 1 字节布尔值。
 
 | 位段 | 组 | 字段（类型 · 语义） |
 |---|---|---|
@@ -245,13 +261,15 @@ SDK/连接状态快照（20 字节结构体，字段语义见第 10 节状态机
 | 19-29 | 动力系统 | 19 fuelRemaining(f) 升 · 20 fuelRemainingPct(f) 0-1 · 21 waterTemp(f) °C · 22 oilTemp(f) °C · 23 turboPressure(f) bar · 24 ersCharge(f) 0-1 · 25 ersDeployMode(i) 枚举随游戏见 4.3 · 26 ersRecoveryLevel(i) 0-100 · 27 isEngineRunning(b) · 28 isIgnitionOn(b) · 29 enginePowerMode(i) |
 | 30-38 | 辅助系统 | 30 isPitLimiterActive(b) · 31 isInPits(b) · 32 isTcActive(b) · 33 tcLevel(i) · 34 tcCutLevel(i) · 35 isAbsActive(b) · 36 absLevel(i) · 37 isDrsAvailable(b) · 38 isDrsActive(b) |
 | 39-45 | 赛事状态 | 39 currentLap(i) 1起计 · 40 totalLaps(i) · 41 position(i) · 42 currentLapTime(f) 秒 · 43 lastLapTime(f) · 44 bestLapTime(f) · 45 旗语 11 bool（共用 VALID_RACE_FLAG 一位） |
-| 元信息 | — | validFlags(u64) · _reserved(byte[249]) |
+| 无独立位 | iRacing 力反馈 | `steeringWheelTorqueST` (f[6])，从最旧到最新，见第 4.5 节 |
+| 46-58 | 第四批扩展 | 46 handbrake(f) 0-1 · 47 brakeBias(f) 前% 0-100 · 48 differentialPower(f) 油门侧% 0-100 · 49 oilPressure(f) kPa · 50 isOvertakeActive(b) · 51 ersDeployedThisLap(f) % · 52 ersHarvestedThisLap(f) % · 53 isHeadlightOn(b) · 54 currentSector(i) 1-32（场地赛 1-3；拉力赛段制 split 可 >3） · 55 deltaToBestLap(f) 秒可正可负 · 56 estimatedLapTime(f) 秒 · 57 gapAhead(f) 秒 · 58 gapBehind(f) 秒 |
+| 59–61 | 超车资格与直道模式 | 59 isOvertakeAvailable(b) · 60 isStraightModeAvailable(b) · 61 isStraightModeActive(b) |
 
 旗语 11 bool 顺序（绿旗居首，其余按 FlagType 枚举序）：`isGreenFlag / isBlueFlag / isYellowFlag / isBlackFlag / isWhiteFlag / isCheckeredFlag / isPenaltyFlag / isOrangeFlag / isRedFlag / isScActive / isVscActive`。可同帧并发多旗。
 
 ### 4.3 约定速查
 
-- **单位全 SI**：速度 km/h、温度 °C、压力 kPa、涡轮 bar、圈时 秒、燃油 升；
+- 速度使用 km/h，温度使用 °C，胎压和油压使用 kPa，涡轮压力使用 bar，圈时使用秒，燃油量使用升。
 - **踏板方向统一**：throttle / brake / clutch 均为踏板行程语义，0=松开、1=踩到底；
 - **speed 恒非负**：速度幅值，倒车行驶时也是正值、不回负；
 - **轮胎/刹车数组顺序**：`[0]=FL, [1]=FR, [2]=RL, [3]=RR`；
@@ -259,17 +277,41 @@ SDK/连接状态快照（20 字节结构体，字段语义见第 10 节状态机
 - `tyreWear` 统一为 **0-100 递增百分比**（0=全新，100=完全磨损）；
 - **gear 负值为倒档**：-1=R1、-2=R2、-3=R3（SCS 卡车多倒档）；0=空挡，1+=前进档；
 - `gearLabel`：7 字符 + null 终止；SCS 卡车复合档位输出 `"4H"/"R1"/"1L"` 等，其他游戏留空 `""`；
-- **ersDeployMode 枚举随游戏**：F1 系列 0=无 / 1=中 / 2=飞行圈 / 3=超车；LMU 为 MGU-K 功率地图档位（0 至最大档）；其余游戏不支持该字段（位未声明）；
+- `ersDeployMode` 的枚举取决于游戏。F1 系列中 0 表示无部署，1 表示中等，2 表示飞行圈，3 表示增压。LMU 使用 MGU-K 功率地图档位。
 - **圈时无效值**：尚无有效圈速时（本圈未完成 / 无历史圈速）输出 0 且有效位仍置位——客户端按 0 / 极小值过滤；
-- `isWheelLocked` / `isWheelSlipping`：SDK 派生的判定结果（bool）；滑移原始三参数（slipRatio/slipAngle/combinedSlip）**不在结构体内**；
+- `isWheelLocked` 和 `isWheelSlipping` 分别表示四个车轮的抱死和打滑判定。客户端使用位 17 和 18 分别判断支持情况。
 - 拉力类游戏（ACRally/EAWRC/DiRT/WRCG）的 `isWheelLocked` 仅判定前轮，后两元素恒 false。
+
+**第四批扩展（位 46-58）约定**：
+
+- `brakeBias` 统一为**前端制动力百分比** 0-100（典型 50-70；值越大制动越靠前）；
+- `differentialPower` 为差速器**油门侧锁定率** 0-100（设置值，非实时动态量）；
+- `handbrake` 为手刹行程 0-1（模拟量；仅布尔数据源的游戏输出 0/1）；
+- `isHeadlightOn` 仅表示普通大灯开/关（方向灯 / 雨灯 / 闪灯 / 雨刷不在契约内）；
+- `currentSector` **1 起计**（场地赛 1-3；拉力赛段制 split 可 >3，值域 1-32）；
+- `deltaToBestLap` 为本圈行驶至当前位置用时与最快圈同位置用时之差，**正 = 慢于最快圈，负 = 快于**；无基准圈时语义随游戏（以《遥测支持》表备注为准）；
+- `ersDeployedThisLap` / `ersHarvestedThisLap` 为本圈 ERS 释放 / 回收量，**各占本圈释放 / 回收预算的百分比** 0-100（如 F1 释放预算 4MJ、MGU-K 回收预算 2MJ，满额 = 100）；
+- `gapAhead` / `gapBehind` 为与前 / 后车的时间差距（秒，非负）；无前车 / 后车时语义随游戏；
+
+**F1 26 的超车与直道模式**
+
+| 字段 | 位号 | 值为 `true` 时的含义 |
+|---|---:|---|
+| `isOvertakeAvailable` | 59 | 获得超车资格，游戏内仪表变蓝并显示“超车模式” |
+| `isOvertakeActive` | 50 | ERS 正在增压。普通增压和超车增压都会使 `ersDeployMode == 3` |
+| `isStraightModeAvailable` | 60 | 直道模式可用，包含已激活的时段 |
+| `isStraightModeActive` | 61 | 直道模式正在工作 |
+
+在位 50 和 59 都受支持时，`isOvertakeAvailable && isOvertakeActive` 可用于显示“超车增压”。仅有超车资格时，位 59 对应的值为 `true`，位 50 对应的值为 `false`。直道模式激活时，SDK 将可用和激活两个值都设为 `true`。
+
+F1 26 的三个新增位要求 SDK 收到 **2026 格式**的车辆遥测包和扩展车辆遥测包（ID 16），两包的会话与玩家索引匹配，且玩家车辆采用 2026 赛制。等待匹配数据、切回旧格式或使用旧赛制时，这三个支持位为 0。即使三个开关值都为 `false`，满足条件时三个支持位仍为 1。
 
 ### 4.4 C# 结构定义（可直接粘贴）
 
-Pack=1 共 512 字节，字段与 4.2 表逐行对应：
+下列定义可与附录 A 组合使用。请保留所有固定长度数组和占位区。
 
 ```csharp
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
+[StructLayout(LayoutKind.Sequential, Pack = 1, CharSet = CharSet.Ansi)]
 public struct NormalizedData
 {
     // —— 驾驶输入（bit 0-5）——
@@ -352,27 +394,64 @@ public struct NormalizedData
     [MarshalAs(UnmanagedType.U1)] public bool isScActive;    // 安全车
     [MarshalAs(UnmanagedType.U1)] public bool isVscActive;   // 虚拟安全车
 
-    // —— 元信息 ——
-    public ulong validFlags;                                 // 有效性掩码，见 ValidFlags
+    // 支持掩码
+    public ulong validFlags;                                 // 偏移 255，位 0–63
+    public ulong validFlagsHigh;                             // 偏移 263，位 64–127
 
-    [MarshalAs(UnmanagedType.ByValArray, SizeConst = 249)]
-    public byte[] _reserved;                                 // 263 已用 + 249 = 512
+    // iRacing 原生 FFB 信号 SteeringWheelTorque_ST，偏移 271，单位 N·m。
+    // 每个 60 Hz 帧携带 6 个 360 Hz 子样本，[0] 最旧，[5] 最新。
+    // SDK 取前 6 项，不足时尾补零。仅 iRacing 填充，其他游戏全零。
+    [MarshalAs(UnmanagedType.ByValArray, SizeConst = 6)]
+    public float[] steeringWheelTorqueST;
+
+    // 扩展字段（位 46–58，从偏移 295 开始）
+    public float handbrake;                                  // 0.0-1.0 手刹行程
+    public float brakeBias;                                  // 前端制动力百分比 0-100
+    public float differentialPower;                          // 差速器油门侧锁定率 0-100
+    public float oilPressure;                                // kPa
+    [MarshalAs(UnmanagedType.U1)] public bool isOvertakeActive;
+    public float ersDeployedThisLap;                         // 本圈 ERS 释放量 %（占释放预算）
+    public float ersHarvestedThisLap;                        // 本圈 ERS 回收量 %（占回收预算）
+    [MarshalAs(UnmanagedType.U1)] public bool isHeadlightOn;
+    public int currentSector;                                // 1-32（场地赛 1-3，拉力赛段制可 >3）
+    public float deltaToBestLap;                             // 秒，正 = 慢于最快圈
+    public float estimatedLapTime;                           // 秒
+    public float gapAhead;                                   // 秒，与前车差距
+    public float gapBehind;                                  // 秒，与后车差距
+
+    [MarshalAs(UnmanagedType.U1)] public bool isOvertakeAvailable;
+    [MarshalAs(UnmanagedType.U1)] public bool isStraightModeAvailable;
+    [MarshalAs(UnmanagedType.U1)] public bool isStraightModeActive;
+
+    [MarshalAs(UnmanagedType.ByValArray, SizeConst = 120)]
+    public byte[] _reserved;                                 // 偏移 344
+    [MarshalAs(UnmanagedType.ByValArray, SizeConst = 48)]
+    public byte[] _sdkTail;                                  // 偏移 464，内部占位
 }
 ```
 
-**C# 绑定三陷阱**：
+C# 封送时，单个 `bool` 使用 `UnmanagedType.U1`，布尔数组使用 `ArraySubType = UnmanagedType.U1`。`gearLabel` 按 ANSI 定长字符串封送，占 8 字节。结构体含数组引用，跨线程传递快照时要复制数组。
 
-1. 所有 bool 字段（含 `bool[]`）必须 `[MarshalAs(UnmanagedType.U1)]`——默认封送 4 字节 Win32 BOOL，会撑破 512B 布局；
-2. 数组字段是引用类型：结构体实例**复用**时内嵌数组同一引用反复覆写没问题，但**不要**在多线程间共享同一实例；
-3. `gearLabel` 用 `ByValTStr` 读出 string；写方向（客户端→SDK）本 SDK 无此场景。
+### 4.5 iRacing 方向盘力反馈扭矩
+
+`steeringWheelTorqueST` 对应 iRacing 原生信号 `SteeringWheelTorque_ST`。仅 `GameId.IRacing`（266410）填充该字段，其他游戏的六项恒为 0。该数组不占用 `validFlags` 或 `validFlagsHigh` 的位。请按游戏 ID 和连接状态判断能否使用，零扭矩也是有效读数。
+
+```cpp
+// NormalizedData 中位于 validFlagsHigh 和 handbrake 之间
+float steeringWheelTorqueST[6];
+```
+
+- **布局与顺序**　偏移 271–294 为 6 个连续的 32 位浮点数，单位 N·m。游戏变量的 `count` 当前为 6。SDK 最多复制前 6 项，数量不足时在数组尾部补 0。`[0]` 最旧，`[5]` 最新。下一个字段 `handbrake` 从偏移 295 开始。
+- **采集**　游戏每秒交付 60 帧，每帧携带 6 个 360 Hz 子样本。获取完整波形需要至少以 60 Hz 轮询 `GetTelemetryData`。SDK 只缓存最新帧，提高轮询频率可能重复读到同一帧，长时间阻塞则可能漏帧。
+- **消费**　使用 `GetTelemetryStatus` 检查连接及数据年龄。跨线程传递时复制六项，在发送线程中按 `[0]` 至 `[5]` 顺序消费，目标间隔为 1/360 秒（约 2.78 ms）。读取失败、断连或数据过期时停止使用旧样本。
 
 ---
 
-## 5. validFlags 有效性掩码
+## 5. 字段支持掩码
 
-### 5.1 位定义（位号 = 字段物理顺序）
+### 5.1 位定义
 
-位名（C++ 宏 `VALID_XXX` / C# 常量，完整定义见附录 A）与字段对照：
+2.0.0 已分配位 0–61，全部位于 `validFlags`。位 62–63 和 `validFlagsHigh` 的全部 64 位留作扩展。下表列出 C++ 宏、C# 的 `ValidFlags` 常量和对应字段。
 
 | 位 | 宏 / C# 常量 | 字段 |
 |---|---|---|
@@ -422,23 +501,68 @@ public struct NormalizedData
 | 43 | VALID_LAST_LAP / LastLap | lastLapTime |
 | 44 | VALID_BEST_LAP / BestLap | bestLapTime |
 | 45 | VALID_RACE_FLAG / RaceFlag | 旗语 11 bool 共用一位 |
+| 46 | VALID_HANDBRAKE / Handbrake | handbrake |
+| 47 | VALID_BRAKE_BIAS / BrakeBias | brakeBias |
+| 48 | VALID_DIFFERENTIAL / Differential | differentialPower |
+| 49 | VALID_OIL_PRESSURE / OilPressure | oilPressure |
+| 50 | VALID_OVERTAKE_ACTIVE / OvertakeActive | isOvertakeActive |
+| 51 | VALID_ERS_DEPLOYED_LAP / ErsDeployedLap | ersDeployedThisLap |
+| 52 | VALID_ERS_HARVESTED_LAP / ErsHarvestedLap | ersHarvestedThisLap |
+| 53 | VALID_HEADLIGHT / Headlight | isHeadlightOn |
+| 54 | VALID_CURRENT_SECTOR / CurrentSector | currentSector |
+| 55 | VALID_DELTA_TO_BEST / DeltaToBest | deltaToBestLap |
+| 56 | VALID_ESTIMATED_LAP / EstimatedLap | estimatedLapTime |
+| 57 | VALID_GAP_AHEAD / GapAhead | gapAhead |
+| 58 | VALID_GAP_BEHIND / GapBehind | gapBehind |
+| 59 | VALID_OVERTAKE_AVAILABLE / OvertakeAvailable | isOvertakeAvailable |
+| 60 | VALID_STRAIGHT_MODE_AVAILABLE / StraightModeAvailable | isStraightModeAvailable |
+| 61 | VALID_STRAIGHT_MODE_ACTIVE / StraightModeActive | isStraightModeActive |
 
-C# 常量类（`public const ulong XXX = 1UL << n;`，命名对照上表，完整可直接粘贴的定义见附录 A）。
+### 5.2 按帧读取
 
-### 5.2 使用规则（重要）
+先调用 `GetTelemetryData(ref data)`，再用**同一帧**的掩码判断是否读取目标字段。位为 0 时字段内容未定义，界面可显示“—”。位为 1 时再解释数值，`0` 和 `false` 都可能是有效状态。请勿通过与 `0` 或 `-1` 比较来推断字段支持情况。
 
-1. **唯一权威是掩码**：`validFlags` 对应位为 0 时，字段数值是**未定义的内部填充值**（可能为 0、-1 或其他）——**不要**用 `value == -1` / `value == 0` 之类的数值比较判断有效性；
-2. 数组字段一位覆盖整个数组（`VALID_TYRE_PRESSURE` 覆盖 4 个元素）；个别元素异常由健康层置 0 兜底，不代表该位被清除；
-3. 旗语 11 bool 共用 bit 45：置位后读 11 个 bool 获知具体旗态（可并发多旗）；
-4. 某游戏某字段是否声明支持，查《遥测支持》表（随包 `遥测支持.csv` / 线上文档）；运行时 `GetSupportedFlags()` 为启动时快照，实时能力面以 `data.validFlags` 为准（iRacing 两者可能不同，见 3.5）。
+```csharp
+// data 为本次成功取数的结果
+bool supportsStraightMode = (data.validFlags & ValidFlags.StraightModeActive) != 0;
+bool? straightModeActive = supportsStraightMode ? data.isStraightModeActive : (bool?)null;
+Console.WriteLine(straightModeActive switch
+{
+    true => "直道模式已激活",
+    false => "直道模式未激活",
+    null => "—"
+});
+```
+
+- 一个轮胎或车轮数组共用一位。例如位 10 对应四轮胎压。边界校验可以将某个异常元素置 0，支持位仍然有效。
+- 11 个旗语共用位 45。至少支持一种旗语时该位置 1，具体支持的种类查《遥测支持.csv》。多种旗语可以同时触发。Wreckfest 2 的旗语位为 0，车轮抱死和打滑位为 1。
+- 遇到“部分支持”时，掩码按支持处理。SCS 卡车的数值挡位和挡位标签分别查位 4、5，可优先显示有效的非空标签。
+- iRacing 换车、F1 切换格式或赛制后，请重新判断每帧的支持位。字段支持、开关当前值和链路新鲜度分别由掩码、字段值和 `GetTelemetryStatus` 提供。
+
+### 5.3 用位号读取两个 64 位掩码
+
+按位号遍历参数时，0–63 读低位，64–127 读高位并将位号减去 64。下面的函数接收**位号**，例如 `61`。附录 A 的 `ValidFlags.StraightModeActive` 已经是移位后的掩码，可直接用于 5.2 的按位与操作。
+
+```csharp
+static bool SupportsBit(in NormalizedData data, int bit)
+{
+    if (bit < 0 || bit >= 128)
+        throw new ArgumentOutOfRangeException(nameof(bit));
+
+    if (bit < 64)
+        return (data.validFlags & (1UL << bit)) != 0;
+
+    return (data.validFlagsHigh & (1UL << (bit - 64))) != 0;
+}
+```
 
 ---
 
 ## 6. 数据健康层
 
 - **行为**：`GetTelemetryData` 输出前对连续数值做全局边界校验（范围表 = 物理极限而非工作范围），NaN / Inf / 超界值统一**置 0**；
-- **与 validFlags 完全解耦**：置 0 是数值层兜底，不代表"游戏不支持"；支持性是协议层声明；
-- **不处理**：bool 字段、`validFlags`、`_reserved`；
+- 边界校验独立于字段支持判断。清洗异常值时，`validFlags` 和 `validFlagsHigh` 仍按游戏与当前会话写入。
+- 布尔值、掩码和预留区跳过数值校验。
 - **开关**：`SetRangeCheckEnabled(false)` 旁路——开发期看纯真值（含 NaN），用于诊断单位换算错误（忘 ÷100 的胎压 2500、忘 −273.15 的水温 300 这类"离谱值"正是线索）；
 - **性能**：~50-150ns/次，60Hz 下可忽略。
 
@@ -446,46 +570,50 @@ C# 常量类（`public const ulong XXX = 1UL << n;`，命名对照上表，完�
 
 ## 7. GameId 枚举
 
-Steam 游戏 = Steam App ID，非 Steam 游戏用自定义 ID。全部枚举值如下（C# 枚举可直接照抄附录 A）：
+Steam 游戏使用 Steam App ID，非 Steam 游戏使用自定义 ID。`GAME_UNKNOWN(0)` 为占位值。下表列出可启动的游戏，C# 枚举见附录 A。
 
 | 系列 | 枚举（值） |
 |---|---|
 | Assetto Corsa | GAME_ASSETTO_CORSA(244210) · GAME_ACC(805550) · GAME_ACRALLY(3917090) · GAME_AC_EVO(3058630) |
 | F1 | GAME_F1_2022(1692250) · GAME_F1_2023(2108330) · GAME_F1_2024(2488620) · GAME_F1_2025(3059520) |
-| Forza | GAME_FORZA_MOTORSPORT(2440510) · GAME_FORZA_HORIZON_4(1293830) / 5(1551360) / 6(2483190) |
+| Forza | GAME_FORZA_MOTORSPORT(2440510) · GAME_FORZA_HORIZON_4(1293830) · GAME_FORZA_HORIZON_5(1551360) · GAME_FORZA_HORIZON_6(2483190) |
 | DiRT | GAME_DIRT_4(421020) · GAME_DIRT_RALLY_2(690790) |
 | rFactor | GAME_RF2(365960) · GAME_LMU(2399420) |
 | PCARS/AMS2 | GAME_PCARS2(378860) · GAME_PCARS3(958400) · GAME_AMS2(1066890) |
 | WRC | GAME_WRC_8(1004750) · GAME_WRC_9(1267540) · GAME_WRC_10(1462810) · GAME_WRC_GENERATIONS(1953520) · GAME_EA_WRC(1849250) |
 | 其他竞速 | GAME_IRACING(266410) · GAME_R3E(211500) · GAME_BEAMNG(284160) |
+| PMR / Rennsport / Wreckfest 2 | GAME_PMR(299970) · GAME_RENNSPORT(2077750) · GAME_WRECKFEST2(1203190) |
 | 模拟驾驶 | GAME_SCS_ETS2(227300) · GAME_SCS_ATS(270880) |
 | 非 Steam | GAME_RBR(22) · GAME_LFS(25) |
 
+**F1 26 使用 `GAME_F1_2025`（3059520）启动**，在游戏的 UDP 设置中选择 2026 格式。四个 F1 游戏 ID 都会根据包头的 `m_packetFormat` 自动识别 2022–2026 格式。切换格式时 SDK 会清空原格式缓存。端口配置按启动时传入的 ID 保存。
+
 ---
 
-## 8. UDP 高级配置（端口自定义 + fan-out 转发）
+## 8. UDP 默认端口、覆盖与转发
 
-### 8.1 默认监听端口（游戏侧配置必读）
+### 8.1 默认监听端口
 
-UDP 游戏的数据是游戏**主动推送**的——集成第一步是在游戏内开启遥测输出并指向 SDK 的监听地址（通常 `127.0.0.1:下表端口`）。各游戏默认监听端口：
+下表列出 SDK 使用固定监听端口的游戏。使用默认配置时，直接调用 `StartTelemetry` 即可。同机运行时，在游戏或遥测插件中开启输出，将目标地址设为 `127.0.0.1`，目标端口设为表中数值。跨机器发送时，目标地址填运行 SDK 的主机 IPv4 地址。
 
-| 游戏 | SDK 默认监听端口 |
-|---|---|
-| F1 22 / 23 / 24 / 25 | 20777 |
-| DiRT 4 / DiRT Rally 2.0 | 20777 |
-| WRC Generations | 20777 |
-| Forza Motorsport (2023) | 1024 |
-| Forza Horizon 4 / 5 | 1024 |
-| Forza Horizon 6 | 20440 |
-| EA Sports WRC | 26666 |
-| LFS / BeamNG（OutGauge 协议） | 30000 |
-| Richard Burns Rally | 30000 |
+| 游戏 | C# 启动 ID（`GameId`） | SDK 默认监听端口 |
+|---|---|---:|
+| F1 22 / 23 / 24 | `F1_2022` / `F1_2023` / `F1_2024` | 20777 |
+| F1 25 / F1 26 | `F1_2025` | 20777 |
+| DiRT 4 / DiRT Rally 2.0 | `Dirt4` / `DirtRally2` | 20777 |
+| WRC Generations | `WRCGenerations` | 20777 |
+| Forza Motorsport（2023） | `ForzaMotorsport` | 1024 |
+| Forza Horizon 4 / 5 | `ForzaHorizon4` / `ForzaHorizon5` | 1024 |
+| Forza Horizon 6 | `ForzaHorizon6` | 20440 |
+| EA Sports WRC | `EAWRC` | 26666 |
+| Live for Speed / BeamNG.drive（OutGauge） | `LFS` / `BeamNG` | 30000 |
+| Richard Burns Rally | `RBR` | 30000 |
+| Project Motor Racing | `PMR` | 7576 |
+| Wreckfest 2 | `Wreckfest2` | 23123 |
 
-实战提示：
-
-1. **游戏侧遥测必须先开启**——各游戏的遥测开关与目标地址设置互不相同（多在游戏设置的遥测/数据分页内），需逐游戏确认开启并指向 SDK 监听地址；
-2. **SimHub 是 20777 的头号占用者**——`TEL_ERR_UDP_PORT_IN_USE` 先查它：关掉 SimHub，或用 `SetUDPSettings` 给 SDK 换端口（注意游戏侧的目标端口也要同步改）；
-3. **同机多客户端会抢端口**——第二个进程 bind 同端口即失败（10048）。官方分发方案是 `SetUDPSettings` 的 fan-out 转发：一个进程监听、原样转发给其余进程。
+- **Project Motor Racing** 支持本机单播，也监听组播组 `224.0.0.150`，默认端口为 `7576`。
+- **Rennsport** 使用主动注册。SDK 绑定系统分配的本地端口，向 `127.0.0.1` 的 `559`、`9000`、`9001` 发送注册和更新请求。游戏向请求的源端口回传数据。这三个数值是游戏端的注册目标端口。
+- 第 7 节其余游戏走共享内存。共享内存游戏和 Rennsport 均不适用 `SetUDPSettings` 的端口覆盖与转发。
 
 ### 8.2 结构体
 
@@ -502,7 +630,7 @@ typedef struct TelemetryUDPSettings {
 } TelemetryUDPSettings;
 ```
 
-C# 定义**注意是自然对齐（不加 Pack=1，与 NormalizedData 不同）**：`listenPort` 与 `forwardCount` 之间有 2 字节 padding，总大小 344 字节：
+两个配置结构使用自然对齐。`TelemetryForwardTarget` 占 42 字节。`TelemetryUDPSettings` 占 344 字节，其中 `listenPort` 位于偏移 0，随后填充 2 字节，`forwardCount` 和 `forwardTargets` 分别位于偏移 4 和 8。
 
 ```csharp
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
@@ -523,29 +651,48 @@ public struct TelemetryUDPSettings
 }
 ```
 
-### 8.3 行为说明
+### 8.3 参数与生效时间
 
-- **转发语义**：SDK 收到 UDP 原始字节后**原样转发**（不做解析/修改）到全部目标——SDK 与第三方工具（如 SimHub）可同时消费同一游戏数据；
-- 典型用法：游戏只允许填一个遥测目标地址时，用 SDK 做分发器；
-- 环回防护：目标为 `127.0.0.1` 且端口等于监听端口时自动跳过（防自环风暴）；
-- 转发失败静默（目标不可达不影响本机遥测）。
+1. **按游戏保存**。在 `StartTelemetry(gameId)` 前调用 `SetUDPSettings`，两处传入相同的 `gameId`。再次设置会整体替换这个 ID 的配置。配置在 DLL 加载期间跨多次停止和启动保留。
+2. **选择端口**。`listenPort` 为 1–65535 时覆盖监听端口，为 0 时采用 8.1 的默认值。SDK 只调整本地监听，游戏的发送目标端口需同步修改。
+3. **可选转发**。`forwardCount` 取 0–8。SDK 将收到的 UDP 原始字节转发给数组前 `forwardCount` 个目标。每个目标须提供有效 IPv4 地址和非零端口。目标为 `127.0.0.1` 且端口等于本机监听端口时，SDK 跳过该目标。
+4. **检查返回值**。设置成功返回 `true`。传入非空配置时，游戏 ID 不支持、目标数超限或目标地址、端口无效都会返回 `false`，此前保存的配置继续有效。实际绑定端口发生在启动时。若启动失败且错误码为 `TEL_ERR_UDP_PORT_IN_USE`，释放被占用端口或换用空闲端口。
+5. **修改或清除**。已启动时建议先 `StopTelemetry()`，再更新配置并重新启动。传 `nullptr`（C# 用 `IntPtr.Zero`）会清除该游戏的端口覆盖和全部转发目标。清除和修改都在下一次启动时生效。
 
-### 8.4 C# 调用示例
+### 8.4 C# 示例
+
+**覆盖端口**。以 F1 25 / 26 为例，先将游戏端的 UDP 目标设为 `127.0.0.1:20778`。下面的代码可替换 2.3 中启动会话的部分，后面接同一段轮询和停止逻辑。
 
 ```csharp
+int gameId = (int)GameId.F1_2025;
 var settings = new TelemetryUDPSettings
 {
-    listenPort = 20777,                    // 0 = 用游戏默认
-    forwardCount = 1,
-    forwardTargets = new TelemetryForwardTarget[8]   // 必须分配满长数组
+    listenPort = 20778,
+    forwardCount = 0,
+    forwardTargets = new TelemetryForwardTarget[8]
 };
-settings.forwardTargets[0] = new TelemetryForwardTarget { ip = "192.168.1.100", port = 20778 };
 
-TelemetryAPI.SetUDPSettings((int)GameId.F1_2025, ref settings);  // 须在 StartTelemetry 之前
-TelemetryAPI.StartTelemetry((int)GameId.F1_2025);
+if (!TelemetryAPI.SetUDPSettings(gameId, ref settings))
+    throw new InvalidOperationException("请检查游戏 ID 和 UDP 配置");
+if (!TelemetryAPI.StartTelemetry(gameId))
+    throw new InvalidOperationException($"启动失败，错误码 {TelemetryAPI.GetLastTelemetryError()}");
+```
 
-// 清除配置、恢复默认：传 IntPtr.Zero 的重载
-TelemetryAPI.SetUDPSettings((int)GameId.F1_2025, IntPtr.Zero);
+**同时转发**。若另一程序在本机监听 `20779`，在上例 `SetUDPSettings` 调用前加入以下代码。若只需要转发并使用 SDK 默认监听端口，将 `listenPort` 设为 0，游戏目标端口也调回 `20777`。
+
+```csharp
+settings.forwardCount = 1;
+settings.forwardTargets[0] = new TelemetryForwardTarget { ip = "127.0.0.1", port = 20779 };
+```
+
+**恢复默认**。将游戏的发送目标改回 `127.0.0.1:20777`，在同一进程中清除配置并重新启动。结束轮询后照常调用 `StopTelemetry()`。
+
+```csharp
+TelemetryAPI.StopTelemetry();
+if (!TelemetryAPI.SetUDPSettings(gameId, IntPtr.Zero))
+    throw new InvalidOperationException("清除 UDP 配置失败");
+if (!TelemetryAPI.StartTelemetry(gameId))
+    throw new InvalidOperationException($"恢复默认端口失败，错误码 {TelemetryAPI.GetLastTelemetryError()}");
 ```
 
 ---
@@ -553,15 +700,14 @@ TelemetryAPI.SetUDPSettings((int)GameId.F1_2025, IntPtr.Zero);
 ## 9. 注意事项
 
 - **线程模型**：API 非线程安全，`GetTelemetryData` 等请在同一线程序列调用（典型：UI 线程/渲染循环）；SDK 内部自建接收线程（UDP 游戏）与共享内存读取，调用方无需关心；
-- **调用频率**：适配器缓存最新数据，`GetTelemetryData` 轮询频率不等于数据更新频率；30-60Hz 足够；
+- 普通遥测建议以 30–60 Hz 轮询。iRacing 完整扭矩波形要求至少 60 Hz，每帧含 6 个子样本（第 4.5 节）。
 - **资源管理**：进程退出前调 `StopTelemetry()`；忘记调用由 OS 兜底回收（套接字/文件映射句柄），但建议显式；
 - **位数匹配**：DLL 与客户端必须同为 x64；
-- **DLL 版本核对**：升级 SDK 后 `GetSDKVersion()` 显示值应同步变化——没变 = 拷贝遗漏；
-- **实测数据参考**：《遥测支持》表（随包 `遥测支持.csv` / 线上文档）是 62 参数 × 31 游戏的实测定稿矩阵（含 WRC8/9/10 数据极有限、iRacing 动态掩码等特殊情况备注）。
+- 升级 DLL 后按 2.2 核对主版本和关键字段偏移。切换游戏后，建议为新会话创建独立的 `NormalizedData` 实例。
 
 ---
 
-## 10. 错误处理与状态机（阶段 2 引入，1.0.0 交付终轮更新）
+## 10. 错误处理与状态机
 
 三个 API 协作：`StartTelemetry` 失败 → `GetLastTelemetryError` 拿错误码 → `GetLastTelemetryErrorMessage` 拿中文消息（弹窗给用户）；运行中每帧 `GetTelemetryStatus` 判连接/新鲜度（UI 状态灯）。
 
@@ -611,7 +757,7 @@ IDLE ──StartTelemetry 成功──→ ┌─ !IsConnected ──→ DISCONNE
 
 UI 态建议：`WAITING_DATA` 显示"等待游戏数据"（黄）而非报错；`CONNECTED` 绿 / `STALE` 橙（"超 X ms 无数据"——注意暂停/菜单中 STALE 属正常表现，RF2/LMU 除外见上方暂停语义）/ `UNKNOWN_AGE` 灰白（仅 WRC8/9/10 使用）/ `DISCONNECTED` 红。
 
-### 10.3 C# P/Invoke（可直接粘贴）
+### 10.3 C# 状态类型与消息解码
 
 ```csharp
 public enum TelemetryConnState          // connState 字段取值（六态）
@@ -632,24 +778,16 @@ public struct TelemetryStatus {          // 20 字节
     public uint dataAgeMs;               // 0xFFFFFFFF = 未知/尚无数据
     public uint staleTimeoutMs;
 }
+```
 
-[DllImport("TelemetrySDK.dll", CallingConvention = CallingConvention.Cdecl)]
-internal static extern int GetLastTelemetryError();
+导出函数的声明见附录 A。需要获取启动失败的中文消息时，先查询字节数，再按 UTF-8 解码，忽略结尾的空字符。
 
-[DllImport("TelemetrySDK.dll", CallingConvention = CallingConvention.Cdecl)]
-internal static extern int GetLastTelemetryErrorMessage(byte[] buf, int bufSize);
-
-[DllImport("TelemetrySDK.dll", CallingConvention = CallingConvention.Cdecl)]
-internal static extern bool GetTelemetryStatus(ref TelemetryStatus status);
-
-// 消息解码（探长 → 取内容）：
+```csharp
 int need = TelemetryAPI.GetLastTelemetryErrorMessage(null, 0);
 var buf = new byte[need];
 int written = TelemetryAPI.GetLastTelemetryErrorMessage(buf, need);
-string msg = Encoding.UTF8.GetString(buf, 0, written - 1);   // 去尾 null
+string msg = System.Text.Encoding.UTF8.GetString(buf, 0, written - 1);
 ```
-
-陷阱：消息**不要**用 `string` 参数封送（SDK 写 UTF-8 字节，默认封送按 ANSI 处理会乱码）；旧 DLL（<0.3.0）无这三个导出，`EntryPointNotFoundException` = 陈旧 DLL 信号（重新编译并手动拷贝）。
 
 ### 10.4 验收与边界
 
@@ -668,7 +806,7 @@ string msg = Encoding.UTF8.GetString(buf, 0, written - 1);   // 去尾 null
 | iRacing，sim 退出 | 红 DISCONNECTED | 提示用户 |
 | iRacing，sim 重开 | 一般自动恢复 | 长时间未恢复再干预 |
 
-**万能兜底**：任何传输层、任何状态下，`StopTelemetry()` → `StartTelemetry(gameId)` 必恢复（等价于重建会话，无需重启客户端进程）。建议 UI 对持续 DISCONNECTED / STALE 提供"重连"按钮，绑定这两行调用即可。
+如需手动重连，可调用 `StopTelemetry()` 后重新调用 `StartTelemetry(gameId)`。重试时仍需检查启动结果，并按 10.1 处理端口占用、游戏未启动等错误。
 
 **StartTelemetry 重入安全**：运行中直接再调 `StartTelemetry`（同游戏或换游戏）都是安全的——内部先自动停止当前会话再启动新会话；显式 `Stop → Start` 与之等价，只是更显式。
 
@@ -676,7 +814,9 @@ string msg = Encoding.UTF8.GetString(buf, 0, written - 1);   // 去尾 null
 
 ## 附录 A：C# P/Invoke 声明全集（可直接粘贴）
 
-10 个导出函数的 DllImport + GameId 枚举 + 46 个 ValidFlags 常量。配套结构体定义分别见：`NormalizedData` → 4.4、`TelemetryStatus` → 10.3、`TelemetryUDPSettings` / `TelemetryForwardTarget` → 8.2。
+下面提供 10 个导出函数的 C# 声明、`GameId` 枚举和 62 个 `ValidFlags` 常量。将本段复制到新文件，再在文件末尾依次追加 4.4 的 `NormalizedData`、8.2 的两个 UDP 配置结构和 10.3 的第一段状态类型代码。其余调用示例放在业务方法中。
+
+DLL 的 `bool` 返回值和参数均为 1 字节。`SetUDPSettings` 的两个重载映射到同一导出函数，分别用于设置和清除配置。
 
 ```csharp
 using System;
@@ -687,9 +827,11 @@ internal static class TelemetryAPI
     const string DLL = "TelemetrySDK.dll";
 
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.U1)]
     internal static extern bool StartTelemetry(int gameId);                    // 1
 
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.U1)]
     internal static extern bool GetTelemetryData(ref NormalizedData data);    // 2
 
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
@@ -702,21 +844,24 @@ internal static class TelemetryAPI
     internal static extern ulong GetSupportedFlags();                          // 5
 
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.U1)]
     internal static extern bool SetUDPSettings(int gameId, ref TelemetryUDPSettings settings); // 6
 
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.U1)]
     internal static extern bool SetUDPSettings(int gameId, IntPtr settings);   // 6b nullptr 清除配置
 
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
-    internal static extern void SetRangeCheckEnabled(bool enabled);            // 7
+    internal static extern void SetRangeCheckEnabled([MarshalAs(UnmanagedType.U1)] bool enabled); // 7
 
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int GetLastTelemetryError();                        // 8
 
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
-    internal static extern int GetLastTelemetryErrorMessage(byte[] buf, int bufSize); // 9（探长：传 null, 0）
+    internal static extern int GetLastTelemetryErrorMessage([Out] byte[]? buf, int bufSize); // 9
 
     [DllImport(DLL, CallingConvention = CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.U1)]
     internal static extern bool GetTelemetryStatus(ref TelemetryStatus status); // 10
 }
 
@@ -766,6 +911,9 @@ public enum GameId
     IRacing = 266410,
     R3E = 211500,
     BeamNG = 284160,
+    PMR = 299970,               // Project Motor Racing
+    Rennsport = 2077750,
+    Wreckfest2 = 1203190,
 
     // 模拟驾驶
     SCSEts2 = 227300,
@@ -824,5 +972,23 @@ internal static class ValidFlags
     public const ulong LastLap        = 1UL << 43;
     public const ulong BestLap        = 1UL << 44;
     public const ulong RaceFlag       = 1UL << 45;
+
+    // 扩展字段（位 46–58）
+    public const ulong Handbrake         = 1UL << 46;
+    public const ulong BrakeBias         = 1UL << 47;
+    public const ulong Differential      = 1UL << 48;
+    public const ulong OilPressure       = 1UL << 49;
+    public const ulong OvertakeActive    = 1UL << 50;
+    public const ulong ErsDeployedLap    = 1UL << 51;
+    public const ulong ErsHarvestedLap   = 1UL << 52;
+    public const ulong Headlight         = 1UL << 53;
+    public const ulong CurrentSector     = 1UL << 54;
+    public const ulong DeltaToBest       = 1UL << 55;
+    public const ulong EstimatedLap      = 1UL << 56;
+    public const ulong GapAhead          = 1UL << 57;
+    public const ulong GapBehind         = 1UL << 58;
+    public const ulong OvertakeAvailable = 1UL << 59;
+    public const ulong StraightModeAvailable = 1UL << 60;
+    public const ulong StraightModeActive    = 1UL << 61;
 }
 ```

@@ -1,7 +1,7 @@
 namespace HITAPEX.Services;
 
 /// <summary>
-/// 将 TelemetrySDK v1.0.0 NormalizedData 转换为 USB 协议遥测数据包（0x6101~0x6103）。
+/// 将 TelemetrySDK v2.0.0 NormalizedData 转换为 USB 协议遥测数据包（0x6101~0x6103）。
 /// 协议定义参考：docs/乘游直驱方向盘与PC软件usb通信协议 v0.1.md 第8节"遥测数据"。
 /// 轮胎/刹车数组统一：[0]=FL, [1]=FR, [2]=RL, [3]=RR。
 /// </summary>
@@ -15,7 +15,7 @@ public static class TelemetryPacketBuilder
         public const ushort VehicleInfo1 = 0x6101;  // 车辆信息包1（基础驾驶参数）
         public const ushort VehicleInfo2 = 0x6102;  // 车辆信息包2（胎面内/中/外温度 + 前轮刹车温度）
         public const ushort VehicleInfo3 = 0x6103;  // 车辆信息包3（胎核温度 + 胎压 + 胎磨损 + 后轮刹车温度 + 发动机模式）
-        public const ushort VehicleInfo4 = 0x6104;  // 力反馈扭矩包（iRacing 方向盘力反馈扭矩，360Hz 独立下发）
+        public const ushort VehicleInfo4 = 0x6104;  // iRacing 方向盘力反馈扭矩，360 Hz 独立下发
     }
 
     /// <summary>协议挡位常量（0=N, 1-100=前进挡, 0xFF=R1, 0xFE=R2, 0xFD=R3, 0xFC=R4）</summary>
@@ -50,9 +50,6 @@ public static class TelemetryPacketBuilder
         frame[offset + 1] = (byte)((value >> 8) & 0xFF);
     }
 
-    private static bool HasFlag(TelemetryAPI.NormalizedData data, ulong flag) =>
-        (data.validFlags & flag) != 0;
-
     // ════════════════════════════════════════════════════════════════
     //  包1: 车辆信息 (0x6101) — 基础驾驶参数
     // ════════════════════════════════════════════════════════════════
@@ -69,78 +66,75 @@ public static class TelemetryPacketBuilder
         WriteHeader(frame, PacketType.VehicleInfo1, timestampMs);
 
         // 车速 (float32 LE, km/h) — offset 7-10
-        if (HasFlag(data, TelemetryAPI.ValidFlags.Speed))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.Speed))
             BitConverter.TryWriteBytes(frame.AsSpan(7), data.speed);
 
         // 最大转速 (uint16 LE) — offset 11-12
-        // 不检查 ValidFlags.MaxRpm：LFS/RBR/BeamNG 的 SDK 可能不置位该位，
-        // 但自适应 maxRpm 追踪（TelemetryService.ApplyAdaptiveMaxRpm）会填充 data.maxRpm。
-        // 以数值 > 0 为写入条件：SDK 提供的有效值 / 自适应追踪值均可写入，避免写入残留垃圾。
-        if (data.maxRpm > 0)
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.MaxRpm) && data.maxRpm > 0)
             WriteUInt16(frame, 11, (ushort)Math.Clamp(data.maxRpm, 0f, 65535f));
 
         // 当前转速 (uint16 LE) — offset 13-14
-        if (HasFlag(data, TelemetryAPI.ValidFlags.Rpm))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.Rpm))
             WriteUInt16(frame, 13, (ushort)Math.Clamp(data.rpm, 0f, 65535f));
 
         // 档位 — offset 15
         // 协议：0=N, 1-100=前进挡, 0xFF=R1, 0xFE=R2, 0xFD=R3, 0xFC=R4（欧卡多倒挡）
-        if (HasFlag(data, TelemetryAPI.ValidFlags.Gear))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.Gear))
             frame[15] = GearFromNormalized(data.gear);
 
         // 油门行程 (float32 LE) — offset 16-19
-        if (HasFlag(data, TelemetryAPI.ValidFlags.Throttle))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.Throttle))
             BitConverter.TryWriteBytes(frame.AsSpan(16), data.throttle);
 
         // 刹车行程 (float32 LE) — offset 20-23
-        if (HasFlag(data, TelemetryAPI.ValidFlags.Brake))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.Brake))
             BitConverter.TryWriteBytes(frame.AsSpan(20), data.brake);
 
         // 离合行程 (float32 LE) — offset 24-27
-        if (HasFlag(data, TelemetryAPI.ValidFlags.Clutch))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.Clutch))
             BitConverter.TryWriteBytes(frame.AsSpan(24), data.clutch);
 
         // 排名 — offset 28
-        if (HasFlag(data, TelemetryAPI.ValidFlags.Position))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.Position))
             frame[28] = (byte)Math.Clamp(data.position, 0, 255);
 
         // 当前圈速 (float32 LE, s) — offset 29-32
-        if (HasFlag(data, TelemetryAPI.ValidFlags.CurrentLap))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.CurrentLap))
             BitConverter.TryWriteBytes(frame.AsSpan(29), data.currentLapTime);
 
         // 上一圈速 (float32 LE, s) — offset 33-36
-        if (HasFlag(data, TelemetryAPI.ValidFlags.LastLap))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.LastLap))
             BitConverter.TryWriteBytes(frame.AsSpan(33), data.lastLapTime);
 
         // 最快圈速 (float32 LE, s) — offset 37-40
-        if (HasFlag(data, TelemetryAPI.ValidFlags.BestLap))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.BestLap))
             BitConverter.TryWriteBytes(frame.AsSpan(37), data.bestLapTime);
 
         // 状态标志 (bool → byte) — offset 41-46
-        if (HasFlag(data, TelemetryAPI.ValidFlags.PitLimiter))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.PitLimiter))
             frame[41] = data.isPitLimiterActive ? (byte)1 : (byte)0;
-        if (HasFlag(data, TelemetryAPI.ValidFlags.TcActive))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.TcActive))
             frame[42] = data.isTcActive ? (byte)1 : (byte)0;
-        if (HasFlag(data, TelemetryAPI.ValidFlags.AbsActive))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.AbsActive))
             frame[43] = data.isAbsActive ? (byte)1 : (byte)0;
         // TC cut 激活状态：NormalizedData 仅提供 tcCutLevel（0=关），>0 即视为激活
-        if (HasFlag(data, TelemetryAPI.ValidFlags.TcCut))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.TcCut))
             frame[44] = data.tcCutLevel > 0 ? (byte)1 : (byte)0;
-        if (HasFlag(data, TelemetryAPI.ValidFlags.DrsAvailable))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.DrsAvailable))
             frame[45] = data.isDrsAvailable ? (byte)1 : (byte)0;
-        if (HasFlag(data, TelemetryAPI.ValidFlags.DrsActive))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.DrsActive))
             frame[46] = data.isDrsActive ? (byte)1 : (byte)0;
 
         // TC / ABS / TC cut 档位 — offset 47-49
-        if (HasFlag(data, TelemetryAPI.ValidFlags.TcLevel))
-            frame[47] = (byte)Math.Clamp(data.tcLevel, 0, 255);
-        if (HasFlag(data, TelemetryAPI.ValidFlags.AbsLevel))
-            frame[48] = (byte)Math.Clamp(data.absLevel, 0, 255);
-        if (HasFlag(data, TelemetryAPI.ValidFlags.TcCut))
-            frame[49] = (byte)Math.Clamp(data.tcCutLevel, 0, 255);
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.TcLevel))
+            frame[47] = (byte)Math.Clamp(data.tcLevel, 0, 100);
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.AbsLevel))
+            frame[48] = (byte)Math.Clamp(data.absLevel, 0, 100);
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.TcCut))
+            frame[49] = (byte)Math.Clamp(data.tcCutLevel, 0, 100);
 
         // 车轮抱死 — offset 50（bit0=FL, bit1=FR, bit2=RL, bit3=RR，1=抱死）
-        if (HasFlag(data, TelemetryAPI.ValidFlags.WheelLocked) && data.isWheelLocked != null)
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.WheelLocked) && data.isWheelLocked != null)
         {
             byte bits = 0;
             for (int i = 0; i < 4 && i < data.isWheelLocked.Length; i++)
@@ -149,7 +143,7 @@ public static class TelemetryPacketBuilder
         }
 
         // 车轮打滑 — offset 51（bit0-3 逐胎标记，1=打滑）
-        if (HasFlag(data, TelemetryAPI.ValidFlags.WheelSlipping) && data.isWheelSlipping != null)
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.WheelSlipping) && data.isWheelSlipping != null)
         {
             byte bits = 0;
             for (int i = 0; i < 4 && i < data.isWheelSlipping.Length; i++)
@@ -159,26 +153,74 @@ public static class TelemetryPacketBuilder
 
         // 旗语 — offset 52-53（uint16 LE，低 11 位逐位标记，1=激活）
         // 位序（协议固定）：黄 → 绿 → 蓝 → 白 → 黑 → 方格 → 处罚 → 肉丸(橙) → 红 → 安全车 → 虚拟安全车
-        if (HasFlag(data, TelemetryAPI.ValidFlags.RaceFlag))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.RaceFlag))
             WriteUInt16(frame, 52, PackRaceFlags(data));
 
         // ERS 模式 — offset 54
-        if (HasFlag(data, TelemetryAPI.ValidFlags.ErsDeploy))
-            frame[54] = (byte)Math.Clamp(data.ersDeployMode, 0, 255);
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.ErsDeploy))
+            frame[54] = (byte)Math.Clamp(data.ersDeployMode, 0, 20);
 
         // ERS 电量 (float32 LE, 0.0-1.0) — offset 55-58
-        if (HasFlag(data, TelemetryAPI.ValidFlags.ErsCharge))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.ErsCharge))
             BitConverter.TryWriteBytes(frame.AsSpan(55), data.ersCharge);
 
         // ERS 回收级别（百分比，0-100） — offset 59
-        if (HasFlag(data, TelemetryAPI.ValidFlags.ErsRecovery))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.ErsRecovery))
             frame[59] = (byte)Math.Clamp(data.ersRecoveryLevel, 0, 100);
 
         // 涡轮压力 (float32 LE, bar) — offset 60-63
-        if (HasFlag(data, TelemetryAPI.ValidFlags.TurboPressure))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.TurboPressure))
             BitConverter.TryWriteBytes(frame.AsSpan(60), data.turboPressure);
 
         return frame;
+    }
+
+    /// <summary>
+    /// 构建遥测效果预览数据包（0x6101）。
+    /// 仅置位指定遥测功能对应的标志，其余字段保持 0，用于无游戏运行时预览按键灯的遥测触发效果。
+    /// </summary>
+    /// <param name="telemetryFuncIndex">UI 遥测功能索引：0=ABS介入, 1=TC介入, 2=DRS可用, 3=DRS开启,
+    /// 4=车轮抱死, 5=维修区限速, 6=车轮打滑；-1 表示全部清除</param>
+    /// <param name="timestampMs">模拟时间戳（毫秒）</param>
+    public static byte[] BuildTelemetryPreviewPacket(int telemetryFuncIndex, uint timestampMs)
+    {
+        var data = TelemetryAPI.CreateNormalizedData();
+
+        switch (telemetryFuncIndex)
+        {
+            case 0:
+                data.validFlags |= TelemetryAPI.ValidFlags.AbsActive;
+                data.isAbsActive = true;
+                break;
+            case 1:
+                data.validFlags |= TelemetryAPI.ValidFlags.TcActive;
+                data.isTcActive = true;
+                break;
+            case 2:
+                data.validFlags |= TelemetryAPI.ValidFlags.DrsAvailable;
+                data.isDrsAvailable = true;
+                break;
+            case 3:
+                data.validFlags |= TelemetryAPI.ValidFlags.DrsActive;
+                data.isDrsActive = true;
+                break;
+            case 4:
+                data.validFlags |= TelemetryAPI.ValidFlags.WheelLocked;
+                for (int i = 0; i < data.isWheelLocked.Length; i++)
+                    data.isWheelLocked[i] = true;
+                break;
+            case 5:
+                data.validFlags |= TelemetryAPI.ValidFlags.PitLimiter;
+                data.isPitLimiterActive = true;
+                break;
+            case 6:
+                data.validFlags |= TelemetryAPI.ValidFlags.WheelSlipping;
+                for (int i = 0; i < data.isWheelSlipping.Length; i++)
+                    data.isWheelSlipping[i] = true;
+                break;
+        }
+
+        return BuildVehicleInfo1Packet(data, timestampMs);
     }
 
     // ════════════════════════════════════════════════════════════════
@@ -206,7 +248,7 @@ public static class TelemetryPacketBuilder
         WriteTyreArray(frame, 39, data.tyreTempOuter, TelemetryAPI.ValidFlags.TyreTempOuter, data);
 
         // 前轮刹车温度 FL/FR (float32 × 2) — offset 55-62
-        if (HasFlag(data, TelemetryAPI.ValidFlags.BrakeTemp) && data.brakeTemp != null)
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.BrakeTemp) && data.brakeTemp != null)
         {
             for (int i = 0; i < 2 && i < data.brakeTemp.Length; i++)
                 BitConverter.TryWriteBytes(frame.AsSpan(55 + i * 4), data.brakeTemp[i]);
@@ -242,14 +284,14 @@ public static class TelemetryPacketBuilder
         WriteTyreArray(frame, 39, data.tyreWear, TelemetryAPI.ValidFlags.TyreWear, data);
 
         // 后轮刹车温度 RL/RR (float32 × 2) — offset 55-62
-        if (HasFlag(data, TelemetryAPI.ValidFlags.BrakeTemp) && data.brakeTemp != null)
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.BrakeTemp) && data.brakeTemp != null)
         {
             for (int i = 2; i < 4 && i < data.brakeTemp.Length; i++)
                 BitConverter.TryWriteBytes(frame.AsSpan(55 + (i - 2) * 4), data.brakeTemp[i]);
         }
 
         // 发动机模式（Engine Map） — offset 63
-        if (HasFlag(data, TelemetryAPI.ValidFlags.EnginePower))
+        if (TelemetryAPI.HasFlag(data, TelemetryAPI.ValidFlags.EnginePower))
             frame[63] = (byte)Math.Clamp(data.enginePowerMode, 0, 255);
 
         return frame;
@@ -261,7 +303,7 @@ public static class TelemetryPacketBuilder
 
     /// <summary>
     /// 构建力反馈扭矩数据包（0x6104）。
-    /// 仅 iRacing 启动时由 360Hz 独立通道发送，每包携带 steeringWheelTorqueST 数组中的一个值。
+    /// 每包携带 steeringWheelTorqueST 的一个原始子样本（N·m）。
     /// </summary>
     public static byte[] BuildVehicleInfo4Packet(float torque, uint timestampMs)
     {
@@ -275,7 +317,7 @@ public static class TelemetryPacketBuilder
     }
 
     /// <summary>
-    /// 从 NormalizedData v1.0.0 构建完整的遥测数据三包。
+    /// 从 NormalizedData v2.0.0 构建完整的遥测数据三包。
     /// </summary>
     /// <param name="data">归一化遥测数据</param>
     /// <param name="timestampMs">模拟时间戳（毫秒）</param>
@@ -341,7 +383,7 @@ public static class TelemetryPacketBuilder
     private static void WriteTyreArray(
         byte[] frame, int offset, float[]? values, ulong flag, TelemetryAPI.NormalizedData data)
     {
-        if (!HasFlag(data, flag) || values == null) return;
+        if (!TelemetryAPI.HasFlag(data, flag) || values == null) return;
         for (int i = 0; i < 4 && i < values.Length; i++)
             BitConverter.TryWriteBytes(frame.AsSpan(offset + i * 4), values[i]);
     }

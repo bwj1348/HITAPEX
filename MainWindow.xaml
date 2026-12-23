@@ -12,10 +12,10 @@
         Title="HITAPEX"
         Height="950" Width="1500"
         WindowStyle="None"
-        AllowsTransparency="True"
-        Background="Transparent"
+        AllowsTransparency="False"
+        Background="#0B0B0B"
         WindowStartupLocation="CenterScreen"
-        ResizeMode="NoResize"
+        ResizeMode="CanMinimize"
         FontFamily="{lex:Font}"
         d:DataContext="{d:DesignInstance vm:MainWindowViewModel}">
 
@@ -134,6 +134,48 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- 左下角用户名悬停弹窗：高 35，宽度随用户名文本自适应，左侧 4px 红色侧标（上下 4px 斜切） -->
+        <!-- Placement=Relative 以用户名文本左上角为基准：X 不偏移（左对齐），Y 上移 35+15=50px -->
+        <Style x:Key="UserNameToolTipStyle" TargetType="ToolTip">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="HasDropShadow" Value="False"/>
+            <Setter Property="Placement" Value="Relative"/>
+            <Setter Property="HorizontalOffset" Value="0"/>
+            <Setter Property="VerticalOffset" Value="-50"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Grid Height="35">
+                            <Border Background="#1F1F1F" BorderBrush="#C60E0E" BorderThickness="1"/>
+                            <!-- 左侧红色侧标：与左边框重合，上下各 4px 斜切 -->
+                            <Path Width="4" Height="27" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                  Data="M0 0L4 4V23L0 27V0Z" Fill="#C60E0E"/>
+                            <!-- 文本距左侧侧标 10px（4+10）；右侧留白 10px（1px 描边之外再留 11） -->
+                            <TextBlock Text="{TemplateBinding Content}"
+                                       Margin="14,0,11,0" VerticalAlignment="Center"
+                                       FontSize="18" FontWeight="Bold" Foreground="#EEEEEE"
+                                       FontFamily="{StaticResource OrbitronFont}"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 运行游戏悬停弹窗：去掉系统默认背景/边框/内边距，异形面板完全由内容中的 Path 绘制 -->
+        <Style x:Key="RunningGameToolTipStyle" TargetType="ToolTip">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="HasDropShadow" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <ContentPresenter/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid x:Name="RootLayout">
@@ -161,7 +203,7 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" Background="#161616"
+            <Border Grid.Row="0" Background="Transparent"
                     MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                 <Grid Width="1500" HorizontalAlignment="Left">
                     <Grid.ColumnDefinitions>
@@ -173,10 +215,170 @@
                     <TextBlock x:Name="TitleVersionText"
                                FontFamily="{StaticResource OrbitronFont}"
                                Foreground="#FFFFFF"
-                               FontSize="12"
+                               FontSize="14"
                                FontWeight="ExtraBold"
                                VerticalAlignment="Center"
                                Margin="23,0,0,0"/>
+
+                    <!-- 运行游戏指示：最近启动的一款，悬停显示四类预设 -->
+                    <StackPanel x:Name="RunningGameTitlePanel"
+                                Grid.ColumnSpan="3"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Background="Transparent"
+                                Margin="8,0"
+                                Visibility="Collapsed"
+                                MouseEnter="RunningGameTitlePanel_MouseEnter"
+                                ToolTipService.InitialShowDelay="200"
+                                ToolTipService.ShowDuration="60000">
+                        <StackPanel.ToolTip>
+                            <ToolTip x:Name="RunningGameToolTip"
+                                     Placement="Absolute"
+                                     Style="{StaticResource RunningGameToolTipStyle}"
+                                     FontFamily="Microsoft YaHei UI"
+                                     Opened="RunningGameToolTip_Opened">
+                                <Grid x:Name="RunningGameToolTipContent"
+                                      Width="358" Height="206">
+                                    <!-- 异形面板：左上 9px 切角、右下 9px 切角 -->
+                                    <Path Data="M0 9V206H349L358 197V0H184H178.5H174H9L0 9Z"
+                                          Fill="#1B1B1B"
+                                          Stroke="#33EEEEEE"
+                                          Stretch="Fill"
+                                          StrokeThickness="1"/>
+
+                                    <Grid Margin="20">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="26"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+
+                                        <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Top">
+                                            <Viewbox Width="8" Height="26" Margin="0,0,10,0">
+                                                <Grid Width="8" Height="26" Opacity="0.9">
+                                                    <Grid.Effect>
+                                                        <DropShadowEffect ShadowDepth="0" BlurRadius="5" Color="#C60E0E" Opacity="0.4"/>
+                                                    </Grid.Effect>
+                                                    <Path Data="M0 2L2 0H4L0 4V2Z M8 0H6L0 6V26H5L8 23V0Z">
+                                                        <Path.Fill>
+                                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                                <GradientStop Color="#C60E0E" Offset="0"/>
+                                                                <GradientStop Color="#600707" Offset="1"/>
+                                                            </LinearGradientBrush>
+                                                        </Path.Fill>
+                                                    </Path>
+                                                </Grid>
+                                            </Viewbox>
+                                            <TextBlock Text="{lex:Loc Main.CurrentPresets}"
+                                                       FontSize="18"
+                                                       FontWeight="Bold"
+                                                       Foreground="#EEEEEE"
+                                                       VerticalAlignment="Center"/>
+                                        </StackPanel>
+
+                                        <!-- 设备预设：单一网格统一对齐（图标列 / 设备名 / 预设名） -->
+                                        <Grid Grid.Row="1" Grid.RowSpan="3" Margin="0,20,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="*"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="*"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="*"/>
+                                            </Grid.RowDefinitions>
+
+                                            <!-- 基座 -->
+                                            <svgc:SvgViewbox Grid.Row="0" Grid.Column="0"
+                                                             Source="/Assets/base.svg"
+                                                             Width="19.5" Height="25"
+                                                             Stretch="Uniform"
+                                                             HorizontalAlignment="Center"
+                                                             VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Row="0" Grid.Column="1"
+                                                       Text="{lex:Loc Status.DeviceTypeBase}"
+                                                       FontSize="16" Foreground="#EEEEEE"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"
+                                                       Margin="10,0"/>
+                                            <TextBlock x:Name="BasePresetValueText"
+                                                       Grid.Row="0" Grid.Column="2"
+                                                       FontSize="16" Foreground="#EEEEEE"
+                                                       FontWeight="Bold" FontFamily="{StaticResource OrbitronFont}"
+                                                       VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <Border Grid.Row="1" Grid.ColumnSpan="3"
+                                                    Height="1" Background="#33EEEEEE"
+                                                    CornerRadius="0.5"
+                                                    Margin="0,10"/>
+
+                                            <!-- 方向盘 -->
+                                            <svgc:SvgViewbox Grid.Row="2" Grid.Column="0"
+                                                             Source="/Assets/steeringwheel.svg"
+                                                             Width="27.5" Height="25"
+                                                             Stretch="Uniform"
+                                                             HorizontalAlignment="Center"
+                                                             VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Row="2" Grid.Column="1"
+                                                       Text="{lex:Loc Status.DeviceTypeWheel}"
+                                                       FontSize="16" Foreground="#EEEEEE"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"
+                                                       Margin="10,0"/>
+                                            <TextBlock x:Name="WheelPresetValueText"
+                                                       Grid.Row="2" Grid.Column="2"
+                                                       FontSize="16" Foreground="#EEEEEE"
+                                                       FontWeight="Bold" FontFamily="{StaticResource OrbitronFont}"
+                                                       VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <Border Grid.Row="3" Grid.ColumnSpan="3"
+                                                    Height="1" Background="#33EEEEEE"
+                                                    CornerRadius="0.5"
+                                                    Margin="0,10"/>
+
+                                            <!-- 踏板 -->
+                                            <svgc:SvgViewbox Grid.Row="4" Grid.Column="0"
+                                                             Source="/Assets/pedal.svg"
+                                                             Width="23" Height="25"
+                                                             Stretch="Uniform"
+                                                             HorizontalAlignment="Left"
+                                                             VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Row="4" Grid.Column="1"
+                                                       Text="{lex:Loc Status.DeviceTypePedal}"
+                                                       FontSize="16" Foreground="#EEEEEE"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"
+                                                       Margin="10,0"/>
+                                            <TextBlock x:Name="PedalPresetValueText"
+                                                       Grid.Row="4" Grid.Column="2"
+                                                       FontSize="16" Foreground="#EEEEEE"
+                                                       FontWeight="Bold" FontFamily="{StaticResource OrbitronFont}"
+                                                       VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                        </Grid>
+                                    </Grid>
+                                </Grid>
+                            </ToolTip>
+                        </StackPanel.ToolTip>
+                        <Ellipse Width="7" Height="7" Fill="#C60E0E" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{lex:Loc Main.NowPlaying}"
+                                   FontSize="14"
+                                   Foreground="#EEEEEE"
+                                   FontWeight="Bold"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,4,0"/>
+                        <TextBlock x:Name="CurrentRunningGameTitleText"
+                                   FontSize="14" Foreground="#EEEEEE" FontWeight="Bold"
+                                   FontFamily="{StaticResource OrbitronFont}"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxWidth="600"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Style="{StaticResource TitleBarButtonStyle}" Click="MinimizeButton_Click">
@@ -222,71 +424,51 @@
                             </ItemsControl>
                         </StackPanel>
 
-                        <Grid Grid.Row="1" Margin="0,0,0,37" HorizontalAlignment="Center">
-                            <Grid Width="158" Height="68">
-                                <!-- 背景填充（线性渐变）+ 边框（#EEEEEE） -->
-                                <Path Data="M0 9V68H149L158 59V0H9L0 9Z"
-                                      Stretch="Fill"
-                                      Stroke="#33EEEEEE" StrokeThickness="1">
-                                    <Path.Fill>
-                                        <LinearGradientBrush StartPoint="0,33.9623" EndPoint="286.27,33.9623" MappingMode="Absolute">
-                                            <GradientStop Color="#33607079" Offset="0"/>
-                                            <GradientStop Color="#333F4A50" Offset="0.4375"/>
-                                            <GradientStop Color="#33282D30" Offset="1"/>
-                                        </LinearGradientBrush>
-                                    </Path.Fill>
-                                </Path>
+                        <Grid Grid.Row="1" Margin="0,0,0,30" HorizontalAlignment="Center">
+                            <!-- 仅保留头像与用户名称，无边框/背景 -->
+                            <Grid Margin="10,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
 
-                                <Grid Margin="11,16,11,16">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-
-                                    <Grid Grid.Column="0" Width="36" Height="36">
-                                        <!-- 左侧图标区：未登录显示默认图标，登录后显示用户头像 -->
-                                        <Grid Width="30" Height="30" HorizontalAlignment="Left" VerticalAlignment="Top">
-                                            <Grid.Clip>
-                                                <PathGeometry Figures="M0,0 L30,0 L30,22 L22,30 L0,30 Z"/>
-                                            </Grid.Clip>
-                                            <!-- 默认图标（未登录）：#EEEEEE 背景 + 灰色人形 -->
-                                            <Grid x:Name="UserIconDefault" Background="#EEEEEE" Visibility="Visible">
-                                                <Viewbox Width="18" Height="18"
-                                                         HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                         Stretch="Uniform">
-                                                    <Canvas Width="16" Height="17">
-                                                        <Path Fill="#A1A1A1" Stroke="#A1A1A1"
-                                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                            <Path.Data>
-                                                                <GeometryGroup>
-                                                                    <PathGeometry Figures="M7.6543 0.5C9.86345 0.5 11.6543 2.29085 11.6543 4.5C11.6543 6.70918 9.86347 8.5 7.6543 8.5C5.44515 8.49996 3.6543 6.70915 3.6543 4.5C3.65433 2.29088 5.44517 0.500037 7.6543 0.5Z"/>
-                                                                    <PathGeometry Figures="M7.65527 10.5C9.24174 10.5 10.7876 11.0035 12.0693 11.9385C13.351 12.8734 14.3026 14.1915 14.7871 15.7021C14.8359 15.8542 14.8089 16.0204 14.7148 16.1494C14.6207 16.2784 14.4703 16.3555 14.3105 16.3555H1C0.840285 16.3555 0.689829 16.2784 0.595703 16.1494C0.501788 16.0204 0.47471 15.8541 0.523438 15.7021C1.00791 14.1914 1.96048 12.8734 3.24219 11.9385C4.52376 11.0037 6.06903 10.5001 7.65527 10.5Z"/>
-                                                                </GeometryGroup>
-                                                            </Path.Data>
-                                                        </Path>
-                                                    </Canvas>
-                                                </Viewbox>
-                                            </Grid>
-                                            <!-- 用户头像（登录后） -->
-                                            <Image x:Name="UserAvatarImage" Source="/Assets/UserAvatar.png" Stretch="UniformToFill" Visibility="Collapsed"/>
-                                        </Grid>
-
-                                        <!-- 在线状态点 -->
-                                        <Grid Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,0">
-                                            <Grid.LayoutTransform>
-                                                <RotateTransform Angle="45"/>
-                                            </Grid.LayoutTransform>
-                                            <Rectangle Stroke="#22C55E" StrokeThickness="0.28" Width="8" Height="8"/>
-                                            <Rectangle Fill="#23C860" Margin="1.1"/>
-                                        </Grid>
-                                    </Grid>
-
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="5,0,0,0">
-                                        <TextBlock x:Name="UserRoleText" Text="{lex:Loc Window.Guest}" FontSize="14" Foreground="#99EEEEEE" FontWeight="Bold"/>
-                                        <TextBlock x:Name="UserDisplayNameText" Text="{lex:Loc Window.GuestMode}" FontSize="14" Foreground="#EEEEEE" FontWeight="Bold" Margin="0,2,0,0"
-                                                   FontFamily="{StaticResource OrbitronFont}" TextTrimming="CharacterEllipsis"/>
-                                    </StackPanel>
+                                <!-- 左侧图标区：32×32 圆形（未登录默认图标 / 登录后用户头像） -->
+                                <Grid Grid.Column="0" Width="32" Height="32" VerticalAlignment="Center">
+                                    <!-- 圆形裁剪 -->
+                                    <Grid.Clip>
+                                        <EllipseGeometry Center="16,16" RadiusX="16" RadiusY="16"/>
+                                    </Grid.Clip>
+                                    <!-- 默认图标（未登录）：半透明白底 + 人形线框 -->
+                                    <Viewbox x:Name="UserIconDefault" Width="32" Height="32" Visibility="Visible">
+                                        <Canvas Width="32" Height="32">
+                                            <Ellipse Width="32" Height="32" Fill="#EEEEEE" Opacity="0.2"/>
+                                            <Path Stroke="#EEEEEE" StrokeThickness="1.5"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                  Data="M19.8802 11.7498C19.8802 13.8208 18.2013 15.4997 16.1303 15.4997C14.0593 15.4997 12.3804 13.8208 12.3804 11.7498C12.3804 9.67886 14.0593 8 16.1303 8C18.2013 8 19.8802 9.67886 19.8802 11.7498Z"/>
+                                            <Path Stroke="#EEEEEE" StrokeThickness="1.5"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                  Data="M23.2612 22.9998C22.7768 21.4894 21.8252 20.1717 20.5437 19.2369C19.2621 18.3021 17.7168 17.7983 16.1306 17.7983C14.5443 17.7983 12.999 18.3021 11.7175 19.2369C10.436 20.1717 9.4844 21.4894 9 22.9998H23.2612Z"/>
+                                        </Canvas>
+                                    </Viewbox>
+                                    <!-- 用户头像（已登录）：默认 user.png，服务器头像加载后替换 -->
+                                    <Image x:Name="UserAvatarImage" Source="/Assets/user.png"
+                                           Stretch="UniformToFill" Visibility="Collapsed"/>
                                 </Grid>
+
+                                <!-- 用户名称 -->
+                                <TextBlock x:Name="UserDisplayNameText" Grid.Column="1"
+                                           Text="{lex:Loc Window.GuestMode}"
+                                           FontSize="18" Foreground="#EEEEEE" FontWeight="Bold"
+                                           FontFamily="{StaticResource OrbitronFont}"
+                                           VerticalAlignment="Center" HorizontalAlignment="Center" Margin="10,0,0,0"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTipService.ToolTipOpening="UserDisplayNameToolTipOpening">
+                                    <!-- 仅当用户名被省略时悬停显示完整用户名，弹窗左边缘与文本左对齐、底部距离文本框 15px -->
+                                    <TextBlock.ToolTip>
+                                        <ToolTip Style="{StaticResource UserNameToolTipStyle}"
+                                                 Content="{Binding PlacementTarget.Text, RelativeSource={RelativeSource Self}}"/>
+                                    </TextBlock.ToolTip>
+                                </TextBlock>
                             </Grid>
                         </Grid>
                     </Grid>

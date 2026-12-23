@@ -33,7 +33,7 @@ public class UsbSerialManager : IUsbSerialManager
     /// <summary>设备断开连接时触发</summary>
     public event Action<UsbDeviceInfo>? DeviceDisconnected;
 
-    /// <summary>从设备收到原始数据时触发</summary>
+    /// <summary>从设备收到一个完整 64 字节协议帧时触发（已按帧边界重组）</summary>
     public event Action<UsbDeviceInfo, byte[]>? RawDataReceived;
 
     /// <summary>设备发生错误时触发</summary>
@@ -316,7 +316,7 @@ public class UsbSerialManager : IUsbSerialManager
         channel.Dispose();
     }
 
-    /// <summary>通道原始数据回调 → 转发到 RawDataReceived 事件</summary>
+    /// <summary>通道完整帧回调 → 转发到 RawDataReceived 事件</summary>
     private void OnChannelRawDataReceived(DeviceSerialChannel channel, byte[] data)
     {
         RawDataReceived?.Invoke(channel.DeviceInfo, data);

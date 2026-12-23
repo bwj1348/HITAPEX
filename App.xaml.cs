@@ -23,12 +23,61 @@ public partial class App : Application
     public static UserApiService? UserApi { get; private set; }
     public static TelemetryService? TelemetryService { get; private set; }
     public static GameDataService? GameDataService { get; private set; }
+    public static GameProcessMonitor? GameProcessMonitor { get; private set; }
 
     private SplashWindow? _splash;
+
+#if DEBUG
+    /// <summary>临时调试开关：为 true 时启动基座 HID 转向模拟（仅 DEBUG 生效）</summary>
+    private const bool EnableBaseHidSimulationForTest = true;
+#endif
+
+    /// <summary>Splash 已放弃：若其在超时后才创建成功，应立即自行关闭（P0-10）</summary>
+    private volatile bool _splashAbandoned;
+
+    /// <summary>追加开机启动诊断日志（%TEMP%\hxp_boot.log）</summary>
+    private static void BootLog(string message)
+    {
+        try
+        {
+            System.IO.File.AppendAllText(
+                System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hxp_boot.log"),
+                $"[{DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}");
+        }
+        catch
+        {
+        }
+    }
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // 开机自启诊断标记：用于区分"启动项未触发" vs "进程启动后崩溃"（排障用，失败静默）
+        try
+        {
+            System.IO.File.AppendAllText(
+                System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hxp_boot.log"),
+                $"[{DateTime.Now:HH:mm:ss.fff}] App.OnStartup entered{Environment.NewLine}");
+        }
+        catch
+        {
+        }
+
+        // 全局异常处理尽早注册：splash 与主窗口初始化期间的异常也要能被记录
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            BootLog($"[App] 未观测任务异常: {args.Exception}");
+            Debug.WriteLine($"[App] 未观测任务异常: {args.Exception?.Message}");
+            args.SetObserved();
+        };
+
+        DispatcherUnhandledException += (_, args) =>
+        {
+            BootLog($"[App] 未处理UI异常: {args.Exception}");
+            Debug.WriteLine($"[App] 未处理UI异常: {args.Exception?.Message}");
+            args.Handled = true;
+        };
 
         // 初始化本地化服务（必须在显示任何 UI 之前）
         var language = HITAPEX.Properties.Settings.Default.Language ?? "zh-CN";
@@ -38,30 +87,48 @@ public partial class App : Application
         var splashReady = new ManualResetEventSlim();
         var splashThread = new Thread(() =>
         {
-            _splash = new SplashWindow();
-            _splash.Loaded += (_, _) => splashReady.Set();
-            _splash.Show();
-            System.Windows.Threading.Dispatcher.Run();
+            try
+            {
+                var splash = new SplashWindow();
+                _splash = splash;
+                splash.Loaded += (_, _) => splashReady.Set();
+                splash.Show();
+
+                // 主线程已放弃等待：立即关闭，不进入消息循环，避免残留置顶窗口
+                if (_splashAbandoned)
+                {
+                    _splash = null;
+                    splash.Close();
+                    return;
+                }
+
+                System.Windows.Threading.Dispatcher.Run();
+            }
+            catch (Exception ex)
+            {
+                // Splash 只是装饰性 UI：创建/显示失败不能阻塞主流程
+                BootLog($"[App] Splash 启动失败: {ex}");
+                Debug.WriteLine($"[App] Splash 启动失败: {ex.Message}");
+            }
+            finally
+            {
+                // 成功或失败都释放等待，避免主线程永久阻塞（P0-10）
+                splashReady.Set();
+            }
         })
         {
-            IsBackground = true
+            IsBackground = true,
+            Name = "SplashThread"
         };
         splashThread.TrySetApartmentState(ApartmentState.STA);
         splashThread.Start();
-        splashReady.Wait();
 
-        // 注册全局未处理异常处理，防止 fire-and-forget 任务异常静默丢失
-        TaskScheduler.UnobservedTaskException += (_, args) =>
+        // 超时兜底：Splash 卡在构造/加载时继续启动主窗口，而不是永久挂起
+        if (!splashReady.Wait(TimeSpan.FromSeconds(5)))
         {
-            Debug.WriteLine($"[App] 未观测任务异常: {args.Exception?.Message}");
-            args.SetObserved();
-        };
-
-        DispatcherUnhandledException += (_, args) =>
-        {
-            Debug.WriteLine($"[App] 未处理UI异常: {args.Exception?.Message}");
-            args.Handled = true;
-        };
+            _splashAbandoned = true;
+            BootLog("[App] 等待 Splash 就绪超时，继续启动主窗口");
+        }
 
         InitializeUsbManager();
 
@@ -88,27 +155,55 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// 安全关闭独立线程上的 splash 窗口，并释放线程和 Dispatcher 资源
+    /// 安全关闭独立线程上的 splash 窗口，并释放线程和 Dispatcher 资源。
+    /// 任何异常都只记录日志，不能影响主窗口启动（P0-10）。
     /// </summary>
     private void CloseSplash()
     {
         var splash = _splash;
         _splash = null;
-        if (splash == null) return;
-
-        if (!splash.Dispatcher.HasShutdownStarted)
+        if (splash == null)
         {
+            // Splash 可能仍在创建中：标记放弃，创建成功后由其自行关闭
+            _splashAbandoned = true;
+            return;
+        }
+
+        try
+        {
+            if (splash.Dispatcher.HasShutdownStarted || splash.Dispatcher.HasShutdownFinished)
+                return;
+
             splash.Dispatcher.Invoke(() =>
             {
-                splash.Close();
-                // 关闭 Dispatcher 消息循环，释放 STA 线程及所有 WPF 资源
-                splash.Dispatcher.BeginInvokeShutdown(System.Windows.Threading.DispatcherPriority.Normal);
-            });
+                try
+                {
+                    splash.Close();
+                }
+                finally
+                {
+                    // 关闭 Dispatcher 消息循环，释放 STA 线程及所有 WPF 资源
+                    splash.Dispatcher.BeginInvokeShutdown(System.Windows.Threading.DispatcherPriority.Normal);
+                }
+            }, System.Windows.Threading.DispatcherPriority.Normal, CancellationToken.None, TimeSpan.FromSeconds(5));
+        }
+        catch (Exception ex)
+        {
+            BootLog($"[App] 关闭 Splash 失败: {ex}");
+            Debug.WriteLine($"[App] 关闭 Splash 失败: {ex.Message}");
         }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        // 启动中途退出时 Splash 可能仍存活：先收掉，避免残留置顶窗口
+        CloseSplash();
+
+        TelemetryAutoStartService.CancelAll();
+
+        GameProcessMonitor?.Dispose();
+        GameProcessMonitor = null;
+
         TelemetryService?.Dispose();
         TelemetryService = null;
         GameDataService?.Dispose();
@@ -130,10 +225,25 @@ public partial class App : Application
         UsbManager.RegisterTargetDevices(DeviceRegistry.GetAllVidPids());
 
         UsbManager.DeviceConnected += device =>
+        {
             Debug.WriteLine($"[USB] 设备已连接: {device}");
 
+            var descriptor = DeviceRegistry.FindByVidPid(device.Vid, device.Pid);
+            if (descriptor != null && descriptor.IsNormalMode(device.Vid, device.Pid))
+            {
+                DevicePresetStateService.MarkConnected(descriptor.DeviceType, device.DeviceKey);
+                _ = DevicePresetNameRefreshService.RefreshAsync(descriptor.DeviceType);
+            }
+        };
+
         UsbManager.DeviceDisconnected += device =>
+        {
             Debug.WriteLine($"[USB] 设备已断开: {device}");
+
+            var descriptor = DeviceRegistry.FindByVidPid(device.Vid, device.Pid);
+            if (descriptor != null)
+                DevicePresetStateService.MarkDisconnected(descriptor.DeviceType, device.DeviceKey);
+        };
 
         UsbManager.RawDataReceived += (device, data) =>
         {
@@ -192,5 +302,36 @@ public partial class App : Application
 
         HidService.Start();
         UsbManager.Start();
+
+#if DEBUG
+        // 临时调试模拟：模拟基座 HID 转向数据，验证基座参数页实际转向角与首页面盘转向角显示
+        if (EnableBaseHidSimulationForTest)
+        {
+            HidService.StartBaseSimulationForTest(() =>
+            {
+                var connected = UsbManager?.ConnectedDevices;
+                if (connected == null) return null;
+
+                return connected.FirstOrDefault(d =>
+                {
+                    var descriptor = DeviceRegistry.FindByVidPid(d.Vid, d.Pid);
+                    return descriptor != null && descriptor.DeviceType == DeviceType.Base
+                           && descriptor.IsNormalMode(d.Vid, d.Pid);
+                });
+            });
+        }
+#endif
+
+        // 初始化已连接设备的预设名缓存；后续热插拔由 DeviceConnected 事件刷新
+        foreach (var device in UsbManager.ConnectedDevices)
+        {
+            var descriptor = DeviceRegistry.FindByVidPid(device.Vid, device.Pid);
+            if (descriptor != null && descriptor.IsNormalMode(device.Vid, device.Pid))
+                DevicePresetStateService.MarkConnected(descriptor.DeviceType, device.DeviceKey);
+        }
+        _ = DevicePresetNameRefreshService.RefreshAllAsync();
+
+        GameProcessMonitor = new GameProcessMonitor();
+        GameProcessMonitor.Start();
     }
 }
